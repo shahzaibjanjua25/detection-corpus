@@ -1,0 +1,19 @@
+technique_id: T1059.004
+technique_name: "Command and Scripting Interpreter: Unix Shell"
+tactic: execution
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_reverse_shell_dev_tcp
+    id: a30c4853-7065-4259-a37e-a79cb1cb4263
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers reverse-shell one-liners delivered through a single argv
+      (bash /dev/tcp|udp, nc/ncat/busybox nc exec, socat EXEC/SYSTEM to an
+      outbound connector, mkfifo relays, python/perl/php/ruby inline socket
+      shells). Does not cover interactively-typed redirection, encoded or
+      piped staging, script-file or compiled payloads, string obfuscation, or
+      bind shells. The auditd connect()-from-shell variant documented in the
+      hypothesis closes the interactive and obfuscation gaps for the bash/dash/sh
+      families only.
