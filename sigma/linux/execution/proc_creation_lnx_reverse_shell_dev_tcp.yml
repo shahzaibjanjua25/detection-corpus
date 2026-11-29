@@ -1,0 +1,158 @@
+title: Linux Reverse Shell via /dev/tcp
+id: a30c4853-7065-4259-a37e-a79cb1cb4263
+status: experimental
+description: |
+  Detects process command lines that bind an interactive shell to an outbound
+  network socket - the defining shape of a reverse shell. Covers six pattern
+  families: bash/sh /dev/tcp|udp redirection, netcat/ncat with an exec flag
+  pointing at a shell (including the busybox applet), socat EXEC/SYSTEM to an
+  outbound connector, mkfifo relay pipelines, and inline python/perl/php/ruby
+  socket one-liners that spawn a shell. The rule keys on the pattern, not the
+  binary: every executable involved is legitimate on its own. Reverse shells
+  are typically delivered through RCE, web shells, or injected cron/systemd
+  payloads wrapped in `sh -c` / `bash -c`, which is what puts the full pattern
+  into a single argv.
+references:
+  - https://attack.mitre.org/techniques/T1059/004/
+  - https://gtfobins.github.io/#+reverse%20shell
+author: DetectionForge
+date: 2024-03-17
+tags:
+  - attack.execution
+  - attack.t1059.004
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  # --- Family 1: bash/sh /dev/tcp|udp redirection -------------------------
+  selection_devtcp_path:
+    CommandLine|contains:
+      - '/dev/tcp/'
+      - '/dev/udp/'
+  selection_devtcp_shell:
+    # stdin/stdout duplicated onto the socket, or interactive flag.
+    # Excludes input-only port probes like `bash -c '</dev/tcp/h/p'`.
+    CommandLine|contains:
+      - ' -i'
+      - '0>&1'
+      - '0<&'
+      - 'sh <&'
+      - 'sh >&'
+  # --- Family 2: netcat / ncat with exec-to-shell --------------------------
+  selection_nctool_img:
+    Image|endswith:
+      - '/nc'
+      - '/ncat'
+      - '/netcat'
+      - '/nc.traditional'
+      - '/nc.openbsd'
+  selection_ncbusybox_img:
+    # Busybox applet: require the nc token in argv, otherwise every
+    # `sh -c "set -e ..."` on Alpine (sh -> busybox) would match.
+    Image|endswith: '/busybox'
+    CommandLine|startswith:
+      - 'nc '
+      - 'busybox nc '
+      - '/bin/busybox nc '
+      - '/usr/bin/nc '
+  selection_nc_exec:
+    CommandLine|contains:
+      - ' -e '
+      - ' -c '
+      - '--exec'
+      - '--sh-exec'
+      - '--lua-exec'
+  selection_nc_shell:
+    # Matches /bin/sh, bash, dash, zsh and --sh-exec; excludes
+    # `ncat --exec /bin/cat` echo servers used in testing.
+    CommandLine|contains: 'sh'
+  # --- Family 3: socat EXEC/SYSTEM to an outbound connector ---------------
+  selection_socat_img:
+    Image|endswith: '/socat'
+  selection_socat_exec:
+    CommandLine|contains:
+      - 'exec:'
+      - 'system:'
+  selection_socat_shell:
+    CommandLine|contains: 'sh'
+  selection_socat_connect:
+    CommandLine|contains:
+      - 'tcp:'
+      - 'tcp4:'
+      - 'tcp6:'
+      - 'udp:'
+      - 'openssl:'
+  filter_main_socat_listen:
+    # Listener-side socat (inetd-style services, bind shells) is out of
+    # scope for a *reverse* shell rule - see hypothesis blind spots.
+    Image|endswith: '/socat'
+    CommandLine|contains: '-listen:'
+  # --- Family 4: mkfifo relay pipeline ------------------------------------
+  selection_fifo_pipe:
+    CommandLine|contains: 'mkfifo'
+  selection_fifo_net:
+    CommandLine|contains:
+      - 'nc '
+      - 'ncat '
+      - 'telnet '
+      - 's_client'
+      - 'socat '
+  selection_fifo_shell:
+    CommandLine|contains:
+      - '/bin/sh'
+      - '/bin/bash'
+      - 'sh -i'
+      - 'bash -i'
+  # --- Family 5/6: inline interpreter socket one-liners -------------------
+  selection_interp_img:
+    Image|contains:
+      - '/python'
+      - '/perl'
+      - '/php'
+      - '/ruby'
+  selection_interp_inline:
+    CommandLine|contains:
+      - ' -c '
+      - ' -e'
+      - ' -r '
+  selection_interp_socket:
+    CommandLine|contains:
+      - 'socket'
+      - 'fsockopen'
+  selection_interp_shell:
+    CommandLine|contains:
+      - '/bin/sh'
+      - '/bin/bash'
+      - 'sh -i'
+      - 'pty.spawn'
+      - 'subprocess'
+      - 'dup2'
+      - 'proc_open'
+      - 'exec('
+  condition: >
+    (all of selection_devtcp_*) or
+    (selection_nctool_img and selection_nc_exec and selection_nc_shell) or
+    (selection_ncbusybox_img and selection_nc_exec and selection_nc_shell) or
+    (all of selection_socat_* and not filter_main_socat_listen) or
+    (all of selection_fifo_*) or
+    (all of selection_interp_*)
+falsepositives:
+  - Authorised penetration tests, red-team operations and purple-team exercises
+    deliberately spawn reverse shells. Suppress at the SIEM layer by scoped host
+    tag and engagement time window - never by binary path, which would also
+    blind the rule to the real attacker.
+  - Detection-validation tooling (Atomic Red Team, Caldera, vendor
+    breach-and-attack-simulation agents) replays these exact one-liners. Expected
+    and desired on validation hosts; tag those hosts and route to a
+    validation queue instead of suppressing.
+  - CTF, training and security-course lab VMs where students practise reverse
+    shells. Exclude by asset group; these hosts should not share a fleet
+    segment with production.
+  - Legacy operations practice of exposing a shell or serial console to a jump
+    host with `socat EXEC:... TCP:jumphost:port`. Rare, but found on older
+    network appliances and lab gear. Document the host, then migrate it to SSH
+    rather than allowlisting it.
+  - Integration test suites for networking libraries that spawn a shell over a
+    socket (e.g. testing pty handling). Usually confined to CI runners; exclude
+    the runner asset group after confirming the pattern in the test source.
+level: high
