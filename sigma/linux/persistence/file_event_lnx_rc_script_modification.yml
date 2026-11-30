@@ -1,0 +1,70 @@
+title: Linux RC Script Persistence Modified
+id: 9f501a37-c72e-f615-0bd6-158c2b917750
+status: experimental
+description: |
+  Detects creation or modification of SysV-era RC initialization scripts
+    (/etc/rc.local, /etc/rc.d/*, /etc/init.d/*). systemd still executes
+    /etc/rc.local through the rc-local.service compatibility shim when the file
+    exists and is executable, so a write here survives reboot on modern
+    distributions while attracting far less attention than a systemd unit. The
+    path is attractive precisely because it is considered legacy: most fleets no
+    longer have change control covering it.
+references:
+  - https://attack.mitre.org/techniques/T1037/004/
+author: DetectionForge
+date: 2024-03-18
+tags:
+  - attack.persistence
+  - attack.t1037.004
+logsource:
+  product: linux
+  category: file_event
+detection:
+  selection_paths:
+    TargetFilename|startswith:
+      - '/etc/rc.local'
+      - '/etc/rc.d/'
+      - '/etc/init.d/'
+      - '/etc/rc0.d/'
+      - '/etc/rc1.d/'
+      - '/etc/rc2.d/'
+      - '/etc/rc3.d/'
+      - '/etc/rc4.d/'
+      - '/etc/rc5.d/'
+      - '/etc/rc6.d/'
+  filter_main_pkgmgr:
+    # Package managers legitimately drop init scripts for legacy packages.
+    Image|endswith:
+      - '/dpkg'
+      - '/rpm'
+      - '/apt'
+      - '/apt-get'
+      - '/yum'
+      - '/dnf'
+      - '/zypper'
+      - '/update-rc.d'
+      - '/systemctl'
+  filter_main_swapfiles:
+    # Editor swap/backup artefacts, not the script itself.
+    TargetFilename|endswith:
+      - '.swp'
+      - '.swx'
+      - '~'
+      - '.dpkg-new'
+      - '.dpkg-tmp'
+      - '.rpmnew'
+  condition: selection_paths and not 1 of filter_main_*
+falsepositives:
+  - >-
+    Configuration management runs (Ansible, Puppet, Chef, Salt) that template
+    /etc/rc.local on legacy hosts. Identify the agent's Image path during the
+    test phase and exclude that specific path, not the directory.
+  - >-
+    Vendor or appliance installers that still ship SysV init scripts rather than
+    systemd units - common on storage appliances, older network gear and
+    commercial backup agents. Document the installer, then scope by host group.
+  - >-
+    Administrators re-enabling rc-local.service during a migration from SysV to
+    systemd. Expected to be a short, bounded window; correlate with a change
+    ticket rather than suppressing the rule.
+level: high

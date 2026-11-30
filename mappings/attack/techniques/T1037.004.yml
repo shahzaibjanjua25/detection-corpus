@@ -1,0 +1,14 @@
+technique_id: T1037.004
+technique_name: "Boot or Logon Initialization Scripts: RC Scripts"
+tactic: persistence
+platforms:
+  - linux
+rules:
+  - name: file_event_lnx_rc_script_modification
+    id: 9f501a37-c72e-f615-0bd6-158c2b917750
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers writes to /etc/rc.local, /etc/init.d and /etc/rcN.d. Does not cover
+            systemd generators, drop-in overrides, or writes observed only inside a
+            container filesystem namespace.
