@@ -1,0 +1,76 @@
+title: Linux Shell Profile Modified for Persistence
+id: e4bd24fa-a2c7-094c-c8c4-3b91910baed1
+status: experimental
+description: |
+  Detects modification of shell startup files that execute on every interactive
+    login or shell spawn (~/.bashrc, ~/.bash_profile, ~/.profile, ~/.zshrc,
+    /etc/profile, /etc/profile.d/*, /etc/bash.bashrc). An entry here gives the
+    adversary execution as the target user on their next login - no root required
+    for the per-user paths, which is what makes this a favoured post-exploitation
+    foothold on shared and jump hosts. Level is medium rather than high because
+    developers and dotfile managers write these files routinely.
+references:
+  - https://attack.mitre.org/techniques/T1546/004/
+author: DetectionForge
+date: 2024-03-19
+tags:
+  - attack.persistence
+  - attack.t1546.004
+logsource:
+  product: linux
+  category: file_event
+detection:
+  selection_system:
+    TargetFilename|startswith:
+      - '/etc/profile'
+      - '/etc/bash.bashrc'
+      - '/etc/bashrc'
+      - '/etc/zsh/'
+  selection_user:
+    TargetFilename|endswith:
+      - '/.bashrc'
+      - '/.bash_profile'
+      - '/.bash_login'
+      - '/.profile'
+      - '/.zshrc'
+      - '/.zprofile'
+      - '/.zshenv'
+      - '/.kshrc'
+  filter_main_pkgmgr:
+    Image|endswith:
+      - '/dpkg'
+      - '/rpm'
+      - '/apt-get'
+      - '/dnf'
+      - '/yum'
+      - '/useradd'
+      - '/adduser'
+  filter_main_skel:
+    # /etc/skel templating at account creation, not an existing user's shell.
+    TargetFilename|startswith: '/etc/skel/'
+  filter_main_editor_tmp:
+    TargetFilename|endswith:
+      - '.swp'
+      - '.tmp'
+      - '~'
+  condition: 1 of selection_* and not 1 of filter_main_*
+falsepositives:
+  - >-
+    Developers and administrators editing their own dotfiles. This is the
+    dominant source of volume. Tune by correlating the writing process's user
+    with the owner of the target path: a user editing their own ~/.bashrc is
+    expected; one user's process writing another user's dotfile is not.
+  - >-
+    Dotfile management tooling (chezmoi, yadm, stow, home-manager) and
+    config-management agents that template shell profiles. Exclude by the
+    agent's Image path after confirming it in the test phase.
+  - >-
+    Shell framework installers (oh-my-zsh, bash-it, nvm, rbenv, conda,
+    SDKMAN) append to rc files on install. Expected on developer workstations
+    and build agents; scope those asset groups separately from servers.
+  - >-
+    Package post-install scripts dropping files into /etc/profile.d/ for
+    language runtimes and CLI tools. Covered by the package-manager filter only
+    when the write is direct; post-install shell scripts write as /bin/sh and
+    will surface. Correlate with package-manager activity in the same second.
+level: medium

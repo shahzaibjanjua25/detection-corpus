@@ -1,0 +1,14 @@
+technique_id: T1546.004
+technique_name: "Event Triggered Execution: Unix Shell Configuration Modification"
+tactic: persistence
+platforms:
+  - linux
+rules:
+  - name: file_event_lnx_shell_profile_modification
+    id: e4bd24fa-a2c7-094c-c8c4-3b91910baed1
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers bash, zsh and ksh startup files plus system-wide profile paths. Does
+            not cover fish/csh rc files, ~/.pam_environment, or systemd
+            environment.d.
