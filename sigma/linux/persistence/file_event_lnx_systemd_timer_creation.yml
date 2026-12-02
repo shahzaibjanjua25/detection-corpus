@@ -1,0 +1,64 @@
+title: Linux Systemd Timer Unit Created or Modified
+id: f4920282-5623-a0d1-55d6-532e6f145aec
+status: experimental
+description: |
+  Detects creation or modification of systemd .timer unit files. Timers are the
+    systemd-native replacement for cron and are frequently missed by detections
+    that watch only crontab paths and .service units. A timer alone is inert - it
+    needs a matching .service - so this rule is the companion to the
+    T1543.002 unit rule rather than a duplicate of it: the timer is what makes
+    the payload recur, and the recurrence schedule is the attacker's intent.
+references:
+  - https://attack.mitre.org/techniques/T1053/006/
+author: DetectionForge
+date: 2024-03-20
+tags:
+  - attack.persistence
+  - attack.t1053.006
+logsource:
+  product: linux
+  category: file_event
+detection:
+  selection_paths:
+    TargetFilename|contains:
+      - '/etc/systemd/system/'
+      - '/usr/lib/systemd/system/'
+      - '/lib/systemd/system/'
+      - '/run/systemd/system/'
+      - '/.config/systemd/user/'
+  selection_ext:
+    TargetFilename|endswith: '.timer'
+  filter_main_pkgmgr:
+    Image|endswith:
+      - '/dpkg'
+      - '/rpm'
+      - '/apt-get'
+      - '/dnf'
+      - '/yum'
+      - '/zypper'
+      - '/pacman'
+  filter_main_transient:
+    # systemd's own bookkeeping for transient and generated units.
+    Image|endswith:
+      - '/systemd'
+      - '/systemctl'
+      - '/systemd-sysv-install'
+  condition: all of selection_* and not 1 of filter_main_*
+falsepositives:
+  - >-
+    Package installation and upgrades that ship timers (logrotate, fstrim,
+    man-db, certbot, unattended-upgrades). The package-manager filter catches
+    direct writes; post-install scripts that use `install` or `cp` will still
+    surface and should be correlated with package activity in the same window.
+  - >-
+    Configuration management templating timers for backup, patching or metric
+    collection jobs. Exclude the agent's Image path, confirmed in the test
+    phase.
+  - >-
+    Application deployments that register their own maintenance timers at
+    release time. Expected on application hosts; correlate with the deployment
+    pipeline's host and time window rather than allowlisting the directory.
+  - >-
+    Administrators migrating cron jobs to systemd timers. A bounded project
+    window; verify against change records.
+level: high

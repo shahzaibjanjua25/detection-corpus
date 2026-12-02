@@ -1,0 +1,14 @@
+technique_id: T1053.006
+technique_name: "Scheduled Task/Job: Systemd Timers"
+tactic: persistence
+platforms:
+  - linux
+rules:
+  - name: file_event_lnx_systemd_timer_creation
+    id: f4920282-5623-a0d1-55d6-532e6f145aec
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers on-disk .timer unit creation in system and user unit directories.
+            Does not cover transient systemd-run timers or .timer.d drop-in
+            overrides.
