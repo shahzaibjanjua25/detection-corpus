@@ -1,0 +1,66 @@
+title: Linux Kernel Module Loaded From Non-Standard Path
+id: c903649f-ed4a-9e2c-70be-5c7e064b42e1
+status: experimental
+description: |
+  Detects kernel module loading via insmod, modprobe or kmod where the module
+    path points outside the signed module tree (/lib/modules/<kver>/) - typically
+    a world-writable or user-controlled directory. A loaded module runs in kernel
+    context, which places it above every userland control on the host, so the
+    load event is one of the few signals that cannot be argued down. The rule
+    keys on the source path rather than the act of loading, because loading
+    modules is normal and loading them from /tmp is not.
+references:
+  - https://attack.mitre.org/techniques/T1547/006/
+  - https://attack.mitre.org/techniques/T1014/
+author: DetectionForge
+date: 2024-03-21
+tags:
+  - attack.persistence
+  - attack.t1547.006
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_img:
+    Image|endswith:
+      - '/insmod'
+      - '/modprobe'
+      - '/kmod'
+  selection_suspect_path:
+    CommandLine|contains:
+      - '/tmp/'
+      - '/var/tmp/'
+      - '/dev/shm/'
+      - '/run/user/'
+      - '/home/'
+      - '/root/'
+      - '/srv/'
+      - '/opt/.'
+  filter_main_initramfs:
+    # initramfs and dracut rebuild tooling invokes modprobe with staged paths.
+    ParentImage|endswith:
+      - '/dracut'
+      - '/update-initramfs'
+      - '/mkinitcpio'
+      - '/dkms'
+  condition: all of selection_* and not filter_main_initramfs
+falsepositives:
+  - >-
+    DKMS builds for out-of-tree drivers (NVIDIA, VirtualBox guest additions,
+    ZFS, vendor NIC drivers) stage modules before installing them. The
+    ParentImage filter covers the standard dkms path; builds driven by a
+    wrapper script will still surface and should be excluded by that wrapper's
+    path after verification.
+  - >-
+    Hardware vendor installers and firmware update utilities that load a
+    helper module from an extracted archive in /tmp. Expected during
+    maintenance; correlate with the installer process tree.
+  - >-
+    Kernel developers and driver engineers loading freshly built modules from a
+    home directory. Legitimate on engineering workstations only; those hosts
+    should be a separate asset group, never allowlisted fleet-wide.
+  - >-
+    Container runtimes and CNI plugins loading networking modules on first
+    start. These normally load from the signed tree and so will not match, but
+    verify on the fleet's runtime before promoting.
+level: high

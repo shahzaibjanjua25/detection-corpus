@@ -1,0 +1,15 @@
+technique_id: T1547.006
+technique_name: "Boot or Logon Autostart Execution: Kernel Modules and Extensions"
+tactic: persistence
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_kernel_module_load
+    id: c903649f-ed4a-9e2c-70be-5c7e064b42e1
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers module loads via insmod/modprobe/kmod from non-standard paths. Does
+            not cover loads from within /lib/modules, direct finit_module syscalls
+            from compiled binaries, or in-container loads. The auditd syscall variant
+            in the hypothesis is required to close the first two.
