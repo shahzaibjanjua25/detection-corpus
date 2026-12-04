@@ -1,0 +1,75 @@
+title: Linux Local Account Created or Privileged Group Modified
+id: 4645364f-fb7e-d2b4-b888-78ddcdba2acf
+status: experimental
+description: |
+  Detects creation of local accounts and additions to privileged groups via the
+    shadow-utils family (useradd, adduser, usermod, groupmod, gpasswd) or direct
+    appends to /etc/passwd. A new local account is the most durable foothold
+    available short of kernel access: it survives patching, key rotation and
+    most incident response that focuses on processes and files. Additions to
+    sudo/wheel/docker/lxd are included because each of those groups is a
+    documented path to root.
+references:
+  - https://attack.mitre.org/techniques/T1136/001/
+  - https://attack.mitre.org/techniques/T1098/
+author: DetectionForge
+date: 2024-03-22
+tags:
+  - attack.persistence
+  - attack.t1136.001
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_create:
+    Image|endswith:
+      - '/useradd'
+      - '/adduser'
+      - '/newusers'
+  selection_privgroup_img:
+    Image|endswith:
+      - '/usermod'
+      - '/gpasswd'
+      - '/groupmod'
+  selection_privgroup_args:
+    CommandLine|contains:
+      - 'sudo'
+      - 'wheel'
+      - 'admin'
+      - 'adm'
+      - 'docker'
+      - 'lxd'
+      - 'root'
+      - 'shadow'
+      - 'disk'
+  selection_passwd_append:
+    # Direct append to /etc/passwd, bypassing shadow-utils entirely.
+    CommandLine|contains:
+      - '>> /etc/passwd'
+      - '>>/etc/passwd'
+      - 'tee -a /etc/passwd'
+      - 'tee --append /etc/passwd'
+  condition: selection_create or (selection_privgroup_img and selection_privgroup_args) or selection_passwd_append
+falsepositives:
+  - >-
+    Automated host provisioning and golden-image builds create service accounts
+    on first boot. Scope by the provisioning window and the parent process
+    (cloud-init, Packer, Ansible); do not allowlist useradd itself, which would
+    blind the rule completely.
+  - >-
+    Configuration management enforcing account state on every run. If the agent
+    is idempotent it should not call useradd repeatedly - repeated calls are
+    themselves worth investigating as drift.
+  - >-
+    Package post-install scripts creating their own service accounts (postgres,
+    nginx, prometheus, jenkins). Correlate with package-manager activity in the
+    same process tree and the same second.
+  - >-
+    Legitimate onboarding of administrators onto jump hosts where directory
+    services are not used. Expected to match a ticket; this is the case the
+    rule exists to make visible rather than to suppress.
+  - >-
+    Container image builds that add users in a Dockerfile. If host
+    process_creation sees build-time processes, exclude the builder asset
+    group rather than the binary.
+level: high

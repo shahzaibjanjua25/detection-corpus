@@ -1,0 +1,16 @@
+technique_id: T1136.001
+technique_name: "Create Account: Local Account"
+tactic: persistence
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_local_account_creation
+    id: 4645364f-fb7e-d2b4-b888-78ddcdba2acf
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers account creation and privileged group modification via shadow-utils
+            and direct /etc/passwd appends visible in argv. Does not cover
+            directory-service account creation, or local account creation performed
+            by compiled binaries writing /etc/passwd and /etc/shadow directly - see
+            the auditd file-watch variant in the hypothesis.
