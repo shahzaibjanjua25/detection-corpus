@@ -1,0 +1,60 @@
+title: Linux Setuid or Setgid Bit Set on Executable
+id: 2692ad65-6862-df94-1dfa-070ece035e45
+status: experimental
+description: |
+  Detects the setuid or setgid bit being applied to a file via chmod or
+    the chmod syscall family. A setuid-root binary placed in a writable path is a
+    self-contained privilege escalation primitive: the adversary can return to
+    root later without re-exploiting anything, and the binary looks inert to
+    process-based monitoring until it is executed. Distinct from the existing
+    T1222.002 rule, which covers permission changes on sensitive system
+    binaries; this rule is about creating a new elevation primitive.
+references:
+  - https://attack.mitre.org/techniques/T1548/001/
+  - https://gtfobins.github.io/#+suid
+author: DetectionForge
+date: 2024-03-23
+tags:
+  - attack.privilege-escalation
+  - attack.t1548.001
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_img:
+    Image|endswith: '/chmod'
+  selection_symbolic:
+    CommandLine|contains:
+      - 'u+s'
+      - 'g+s'
+      - '+s '
+  selection_octal:
+    # Four-digit octal modes whose leading digit sets setuid (4), setgid (2)
+    # or both (6). Matches the common 4755 / 2755 / 6755 forms.
+    CommandLine|re: '\s[46]7[0-7][0-7]\s|\s[26]7[0-7][0-7]\s|\s[46][0-7][0-7][0-7]\s'
+  filter_main_pkgmgr:
+    ParentImage|endswith:
+      - '/dpkg'
+      - '/rpm'
+      - '/apt-get'
+      - '/dnf'
+      - '/yum'
+  condition: selection_img and (selection_symbolic or selection_octal) and not filter_main_pkgmgr
+falsepositives:
+  - >-
+    Package installation and post-install scripts setting setuid on legitimate
+    binaries (ping, sudo, mount, passwd, pkexec). The parent filter covers
+    direct package-manager children; maintainer scripts running as /bin/sh will
+    surface and should be correlated with package activity.
+  - >-
+    Build systems and CI pipelines that set setuid during packaging or image
+    construction. Confine to the builder asset group rather than excluding the
+    mode strings, which would blind the rule.
+  - >-
+    Container image builds where a Dockerfile applies setuid, visible to host
+    process_creation on some runtimes.
+  - >-
+    Administrators restoring correct permissions after a hardening script or a
+    failed upgrade stripped them. Legitimate but worth seeing - this is a
+    review case, not a suppression case.
+level: high

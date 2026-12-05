@@ -1,0 +1,15 @@
+technique_id: T1548.001
+technique_name: "Abuse Elevation Control Mechanism: Setuid and Setgid"
+tactic: privilege-escalation
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_setuid_bit_set
+    id: 2692ad65-6862-df94-1dfa-070ece035e45
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers setuid/setgid being applied via the chmod binary. Does not cover
+            install -m, library chmod calls, compiled droppers, or setuid binaries
+            extracted from archives with preserved modes. The auditd chmod syscall
+            variant in the hypothesis closes the first three.
