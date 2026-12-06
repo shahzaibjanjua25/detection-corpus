@@ -1,0 +1,88 @@
+title: Linux SELinux or AppArmor Disabled
+id: c32b1762-9da2-b9da-b9b0-f61b2c7c3c93
+status: experimental
+description: |
+  Detects mandatory access control frameworks being disabled at runtime or
+    persistently: setenforce 0, writes to /sys/fs/selinux/enforce, edits to
+    /etc/selinux/config, aa-complain/aa-disable/aa-teardown, and
+    apparmor/selinux service stops. MAC frameworks are the control that
+    constrains a compromised service to its own domain, so disabling one is
+    usually a prerequisite for the next stage rather than an end in itself. On a
+    hardened fleet there is no routine reason for this to happen outside a change
+    window.
+references:
+  - https://attack.mitre.org/techniques/T1562/001/
+author: DetectionForge
+date: 2024-03-24
+tags:
+  - attack.defense-evasion
+  - attack.t1562.001
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_setenforce:
+    Image|endswith: '/setenforce'
+    CommandLine|contains:
+      - ' 0'
+      - 'Permissive'
+      - 'permissive'
+  selection_selinux_sysfs:
+    CommandLine|contains:
+      - '/sys/fs/selinux/enforce'
+      - '/selinux/enforce'
+  selection_selinux_config:
+    CommandLine|contains: '/etc/selinux/config'
+  selection_apparmor_tools:
+    Image|endswith:
+      - '/aa-complain'
+      - '/aa-disable'
+      - '/aa-teardown'
+      - '/apparmor_parser'
+  selection_apparmor_args:
+    CommandLine|contains:
+      - '-R '
+      - '--remove'
+      - 'teardown'
+      - 'complain'
+      - 'disable'
+  selection_service_stop_img:
+    Image|endswith:
+      - '/systemctl'
+      - '/service'
+      - '/rc-service'
+  selection_service_stop_args:
+    CommandLine|contains:
+      - 'stop apparmor'
+      - 'disable apparmor'
+      - 'mask apparmor'
+      - 'stop selinux'
+      - 'disable selinux'
+      - 'stop auditd'
+  condition: >
+    selection_setenforce or
+    selection_selinux_sysfs or
+    selection_selinux_config or
+    (selection_apparmor_tools and selection_apparmor_args) or
+    (selection_service_stop_img and selection_service_stop_args)
+falsepositives:
+  - >-
+    Application vendors whose installation guides instruct operators to set
+    SELinux permissive rather than ship a policy module. Common with
+    commercial middleware and some database products. Record the host and the
+    vendor instruction; treat it as accepted risk with an owner, not as a
+    suppression.
+  - >-
+    Troubleshooting: administrators set permissive temporarily to confirm
+    whether SELinux is the cause of a failure. Expected to be short-lived and
+    followed by setenforce 1 - alert on the absence of the re-enable, which is
+    the condition that actually matters.
+  - >-
+    Configuration management enforcing a documented permissive baseline on a
+    legacy host group. Exclude by asset group only, with the group's policy
+    exception recorded.
+  - >-
+    Container and Kubernetes node bootstrap scripts that relax AppArmor for
+    specific workloads. Verify against the node provisioning template before
+    excluding.
+level: high
