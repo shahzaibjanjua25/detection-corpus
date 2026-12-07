@@ -1,0 +1,16 @@
+technique_id: T1562.012
+technique_name: "Impair Defenses: Disable or Modify Linux Audit System"
+tactic: defense-evasion
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_auditd_tampering
+    id: a232b172-497d-b37f-31cd-7bf0eaae3f0e
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers auditctl disable/flush, auditd service stops and masks, audit daemon
+            kills, and audit configuration writes. Does not cover signal-based kills
+            from compiled binaries, deliberate backlog exhaustion, or in-container
+            logging degradation. An audit-event heartbeat monitor is the required
+            companion control.

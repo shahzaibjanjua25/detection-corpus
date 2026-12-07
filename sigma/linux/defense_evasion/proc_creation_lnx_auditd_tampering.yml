@@ -1,0 +1,92 @@
+title: Linux Audit System Tampering
+id: a232b172-497d-b37f-31cd-7bf0eaae3f0e
+status: experimental
+description: |
+  Detects tampering with the Linux audit subsystem: auditctl -e 0 (disable),
+    auditctl -D (delete all rules), -e 2 followed by rule changes, service stops
+    and masks for auditd, edits to /etc/audit/rules.d and auditd.conf, and
+    killing the auditd or audispd processes. This rule matters more than most
+    because the audit subsystem is the source for several other rules in this
+    corpus - the T1003.008 shadow rule, the setuid syscall variant and the
+    kernel-module syscall variant all depend on it. Tampering here is both an
+    attack step and a detection outage.
+references:
+  - https://attack.mitre.org/techniques/T1562/012/
+author: DetectionForge
+date: 2024-03-25
+tags:
+  - attack.defense-evasion
+  - attack.t1562.012
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_auditctl:
+    Image|endswith: '/auditctl'
+    CommandLine|contains:
+      - ' -e 0'
+      - ' -D'
+      - ' --reset'
+      - ' -R /dev/null'
+  selection_service_img:
+    Image|endswith:
+      - '/systemctl'
+      - '/service'
+  selection_service_args:
+    CommandLine|contains:
+      - 'stop auditd'
+      - 'disable auditd'
+      - 'mask auditd'
+      - 'stop audit'
+  selection_kill_img:
+    Image|endswith:
+      - '/kill'
+      - '/killall'
+      - '/pkill'
+  selection_kill_args:
+    CommandLine|contains:
+      - 'auditd'
+      - 'audispd'
+      - 'audisp-'
+  selection_config_write:
+    CommandLine|contains:
+      - '/etc/audit/auditd.conf'
+      - '/etc/audit/rules.d/'
+      - '/etc/audit/audit.rules'
+  filter_main_readonly:
+    # Reading the config is not tampering.
+    Image|endswith:
+      - '/cat'
+      - '/grep'
+      - '/less'
+      - '/head'
+      - '/tail'
+      - '/diff'
+      - '/md5sum'
+      - '/sha256sum'
+  condition: >
+    selection_auditctl or
+    (selection_service_img and selection_service_args) or
+    (selection_kill_img and selection_kill_args) or
+    (selection_config_write and not filter_main_readonly)
+falsepositives:
+  - >-
+    Audit rule deployment by configuration management, which legitimately writes
+    /etc/audit/rules.d and reloads with `auditctl -R`. The -R /dev/null form is
+    specifically selected to avoid matching ordinary reloads, but the config
+    write branch will still fire; exclude the agent's Image path after
+    confirming it.
+  - >-
+    Detection engineering work: the team's own rollout of new audit rules looks
+    identical to tampering at the file level. Route changes from known
+    engineering hosts and change windows to a review queue rather than
+    suppressing - this rule's value is partly in confirming that intended
+    changes happened.
+  - >-
+    auditd restarts during package upgrades of the audit package itself.
+    Correlate with package-manager activity in the same process tree.
+  - >-
+    Performance incidents where an operator stops auditd because the backlog
+    is saturating the host. A real operational pattern; it must still be seen,
+    because the detection outage is the same either way.
+level: high
