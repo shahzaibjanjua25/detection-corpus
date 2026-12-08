@@ -1,0 +1,15 @@
+technique_id: T1070.003
+technique_name: "Indicator Removal: Clear Command History"
+tactic: defense-evasion
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_shell_history_tampering
+    id: 8fe1be1f-93b2-a6f3-5736-6251977cfb74
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers scripted history clearing, file destruction, symlink-to-null and
+            environment-variable suppression. Does not cover interactively typed
+            shell builtins, which produce no process_creation event - see the
+            file-watch companion in the hypothesis.

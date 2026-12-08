@@ -1,0 +1,91 @@
+title: Linux Shell History Cleared or Disabled
+id: 8fe1be1f-93b2-a6f3-5736-6251977cfb74
+status: experimental
+description: |
+  Detects shell history being cleared, truncated, unlinked, or redirected to
+    /dev/null, and history recording being switched off through HISTFILE,
+    HISTSIZE or HISTCONTROL. The adversary's goal is to remove the record of
+    their interactive session, so this usually appears either immediately after
+    the session begins (disabling) or just before it ends (clearing). Level is
+    medium because some of these forms - notably `unset HISTFILE` in a
+    provisioning script - have mundane explanations, and because history is a
+    weak evidentiary source to begin with.
+references:
+  - https://attack.mitre.org/techniques/T1070/003/
+author: DetectionForge
+date: 2024-03-26
+tags:
+  - attack.defense-evasion
+  - attack.t1070.003
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_history_builtin:
+    CommandLine|contains:
+      - 'history -c'
+      - 'history -w'
+      - 'history -d'
+  selection_histfile_env:
+    CommandLine|contains:
+      - 'unset HISTFILE'
+      - 'HISTFILE=/dev/null'
+      - 'HISTFILE='
+      - 'HISTSIZE=0'
+      - 'HISTFILESIZE=0'
+      - 'HISTCONTROL=ignorespace'
+      - 'HISTCONTROL=ignoreboth'
+      - 'set +o history'
+  selection_histfile_destroy:
+    CommandLine|contains:
+      - '.bash_history'
+      - '.zsh_history'
+      - '.sh_history'
+      - '.ash_history'
+  selection_destroy_verb:
+    CommandLine|contains:
+      - 'rm '
+      - 'shred'
+      - 'truncate'
+      - 'unlink'
+      - '> /dev/null'
+      - '>/dev/null'
+      - 'cat /dev/null >'
+      - 'ln -sf /dev/null'
+      - ': >'
+  filter_main_read:
+    # Reading or searching history is normal user behaviour.
+    Image|endswith:
+      - '/grep'
+      - '/less'
+      - '/cat'
+      - '/tail'
+      - '/head'
+      - '/wc'
+      - '/sort'
+      - '/uniq'
+  condition: >
+    selection_history_builtin or
+    selection_histfile_env or
+    (selection_histfile_destroy and selection_destroy_verb and not filter_main_read)
+falsepositives:
+  - >-
+    Users clearing their own history after pasting a secret into a shell - a
+    good-hygiene reaction to a mistake, and a common one. Triage should check
+    whether the same session shows credential-shaped strings before escalating.
+  - >-
+    Provisioning and image-build scripts that unset HISTFILE or truncate history
+    to keep golden images clean. Expected on build agents and in cloud-init;
+    scope by the builder asset group and by the provisioning parent process.
+  - >-
+    Dotfile frameworks and shell plugins that set HISTCONTROL or HISTSIZE as a
+    preference. These fire once per shell start on affected hosts, so exclude
+    the specific value the framework sets rather than the variable name.
+  - >-
+    Log-hygiene or privacy tooling that rotates shell history on a schedule.
+    Identify the scheduler parent and exclude that path after verification.
+  - >-
+    Automation that runs commands with a leading space under
+    HISTCONTROL=ignorespace to keep secrets out of history. Legitimate
+    practice; distinguish by whether the setting is fleet-standard.
+level: medium
