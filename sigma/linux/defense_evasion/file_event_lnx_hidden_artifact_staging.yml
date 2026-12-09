@@ -1,0 +1,80 @@
+title: Linux Hidden File or Directory Created in World-Writable Path
+id: 5f452248-3502-4882-f094-9c8321e8d57c
+status: experimental
+description: |
+  Detects creation of dotfiles and dot-directories in world-writable staging
+    paths (/tmp, /var/tmp, /dev/shm, /run/user) and in unusual system locations.
+    A leading dot hides the artefact from a bare `ls` and from a casual
+    responder, which is why staging directories such as /tmp/.ICE-unix-<pid> and
+    /dev/shm/.x are a recurring pattern across Linux intrusions. The rule
+    deliberately scopes to writable staging paths rather than all hidden files,
+    because dotfiles in home directories are entirely normal.
+references:
+  - https://attack.mitre.org/techniques/T1564/001/
+author: DetectionForge
+date: 2024-03-27
+tags:
+  - attack.defense-evasion
+  - attack.t1564.001
+logsource:
+  product: linux
+  category: file_event
+detection:
+  selection_tmp_paths:
+    TargetFilename|startswith:
+      - '/tmp/.'
+      - '/var/tmp/.'
+      - '/dev/shm/.'
+      - '/run/shm/.'
+      - '/run/user/'
+  selection_system_paths:
+    # Hidden entries directly under system directories, where nothing
+    # legitimate is hidden.
+    TargetFilename|startswith:
+      - '/usr/bin/.'
+      - '/usr/sbin/.'
+      - '/usr/lib/.'
+      - '/bin/.'
+      - '/sbin/.'
+      - '/boot/.'
+      - '/etc/.'
+      - '/var/www/.'
+  filter_main_known_sockets:
+    # Long-standing legitimate hidden paths in /tmp.
+    TargetFilename|startswith:
+      - '/tmp/.X11-unix/'
+      - '/tmp/.XIM-unix/'
+      - '/tmp/.ICE-unix/'
+      - '/tmp/.font-unix/'
+      - '/tmp/.Test-unix/'
+      - '/tmp/.esd-'
+  filter_main_dotdot:
+    # '.' and '..' directory entries reported by some sensors.
+    TargetFilename|endswith:
+      - '/.'
+      - '/..'
+  filter_main_pkgmgr:
+    Image|endswith:
+      - '/dpkg'
+      - '/rpm'
+      - '/apt-get'
+      - '/dnf'
+  condition: 1 of selection_* and not 1 of filter_main_*
+falsepositives:
+  - >-
+    Applications that cache into hidden directories under /tmp or /run/user -
+    desktop session managers, Electron apps, browsers, Wayland and PulseAudio
+    sockets. The known-socket filter covers the classic X11 set; a desktop
+    fleet will need its own additions, identified during the test phase.
+  - >-
+    Build systems and language toolchains writing hidden lock or cache files
+    into temporary directories (.cache, .lock, .nfs*). Common on CI runners;
+    exclude the runner asset group rather than the filename patterns.
+  - >-
+    NFS silly-rename artefacts (.nfs00000000) created when an open file is
+    unlinked on an NFS mount. Harmless and potentially high-volume on NFS
+    clients; exclude the .nfs prefix if the fleet uses NFS.
+  - >-
+    Editor and tooling temporary files that happen to be hidden
+    (.goutputstream-*, .viminfo). Verify and exclude by specific pattern.
+level: medium
