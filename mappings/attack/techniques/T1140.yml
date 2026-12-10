@@ -1,0 +1,15 @@
+technique_id: T1140
+technique_name: "Deobfuscate/Decode Files or Information"
+tactic: defense-evasion
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_encoded_payload_decode_exec
+    id: 623e13e0-ecb7-abe3-9b04-5826441a74c4
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers decode-and-pipe-to-interpreter in a single command line. Does not
+            cover decode-to-file-then-execute (covered by T1105 and the chmod rules),
+            custom or layered encodings, obfuscated in-interpreter decoding, or
+            compiled droppers that decode internally.

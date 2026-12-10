@@ -1,0 +1,92 @@
+title: Linux Encoded Payload Decoded and Piped to Shell
+id: 623e13e0-ecb7-abe3-9b04-5826441a74c4
+status: experimental
+description: |
+  Detects an encoded or compressed blob being decoded and handed straight to an
+    interpreter: base64 -d piped to sh/bash/python, xxd -r, openssl enc -d,
+    gunzip/zcat into a shell, and the same shapes expressed through python's
+    base64 or codecs modules. This is the standard way to get a multi-line
+    payload through a single-command execution primitive - a web shell, an
+    injected cron line, a CI step - while keeping the payload out of argv and out
+    of any rule that pattern-matches on its contents. The decode-and-pipe shape
+    is itself the signal.
+references:
+  - https://attack.mitre.org/techniques/T1140/
+  - https://attack.mitre.org/techniques/T1027/
+author: DetectionForge
+date: 2024-03-28
+tags:
+  - attack.defense-evasion
+  - attack.t1140
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_decoder:
+    CommandLine|contains:
+      - 'base64 -d'
+      - 'base64 --decode'
+      - 'base64 -D'
+      - 'openssl enc -d'
+      - 'openssl base64 -d'
+      - 'xxd -r'
+      - 'uudecode'
+      - 'gunzip'
+      - 'zcat'
+      - 'bunzip2'
+      - 'xz -d'
+      - 'base64.b64decode'
+      - 'codecs.decode'
+  selection_pipe_to_interp:
+    CommandLine|contains:
+      - '| sh'
+      - '|sh'
+      - '| bash'
+      - '|bash'
+      - '| python'
+      - '|python'
+      - '| perl'
+      - '|perl'
+      - '| ruby'
+      - '| php'
+      - '| zsh'
+      - '| dash'
+      - 'bash -s'
+      - 'sh -s'
+      - 'eval'
+      - 'exec('
+  filter_main_writes_to_file:
+    # Decoding to a file is a separate, much more common operation; the
+    # staged-file case is covered by the T1105 and chmod rules instead.
+    CommandLine|contains:
+      - '-o '
+      - '-out '
+      - '> /tmp/'
+      - '> /var/'
+      - 'tar -x'
+      - 'tar x'
+  condition: all of selection_* and not filter_main_writes_to_file
+falsepositives:
+  - >-
+    Installer one-liners published by vendors that decode an embedded payload
+    and run it (several language version managers and cloud agents do this).
+    Identify the specific vendor command during the test phase and exclude the
+    full distinctive substring, never the `base64 -d` token alone.
+  - >-
+    CI/CD pipelines that pass encoded scripts or secrets between stages and
+    decode them at run time. Common and high volume on build agents; scope the
+    runner asset group separately and review its pipeline definitions once
+    rather than alerting continuously.
+  - >-
+    Configuration management delivering templated scripts as encoded blobs -
+    Ansible in particular wraps module payloads this way. Exclude the agent's
+    temporary-module path after verification.
+  - >-
+    Container entrypoints that decode a configuration file at start-up. Verify
+    against the image definition; recurring identical decodes from the same
+    image are a baseline, not a finding.
+  - >-
+    Backup and archive tooling piping compressed streams, which can match the
+    gunzip/zcat tokens. The file-write filter removes most of these; verify
+    against the fleet's backup jobs.
+level: high
