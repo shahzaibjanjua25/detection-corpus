@@ -1,0 +1,74 @@
+title: Linux Fileless Execution via memfd_create
+id: cdcaf137-1686-e5d0-461b-75a855cf374b
+status: experimental
+description: |
+  Detects execution of a binary backed by an anonymous memory file descriptor
+    rather than a file on disk. When a process is created from a memfd, the
+    kernel reports its executable as /memfd:<name> (deleted) or
+    /proc/self/fd/<n>, which is a direct and almost unambiguous indicator: no
+    packaging system, interpreter or service manager produces that shape in
+    normal operation. Fileless execution defeats file-hash blocklists, YARA
+    scans of disk, and any control keyed on a path, which is precisely why it
+    appears in modern Linux loaders and cryptomining droppers.
+references:
+  - https://attack.mitre.org/techniques/T1620/
+  - https://attack.mitre.org/techniques/T1027/
+author: DetectionForge
+date: 2024-03-29
+tags:
+  - attack.defense-evasion
+  - attack.t1620
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_memfd_image:
+    Image|contains:
+      - '/memfd:'
+      - 'memfd:'
+  selection_memfd_deleted:
+    # The kernel appends ' (deleted)' to the reported path.
+    Image|endswith: '(deleted)'
+  selection_selffd_exec:
+    # Execution through a file descriptor path, the usual memfd handoff.
+    CommandLine|contains:
+      - '/proc/self/fd/'
+      - '/dev/fd/'
+  selection_selffd_interp:
+    Image|endswith:
+      - '/sh'
+      - '/bash'
+      - '/python'
+      - '/python3'
+      - '/perl'
+  filter_main_known_fd_use:
+    # Process substitution in shell scripts legitimately uses /dev/fd.
+    CommandLine|contains:
+      - 'diff <('
+      - 'comm <('
+      - 'join <('
+      - 'paste <('
+  condition: >
+    selection_memfd_image or
+    selection_memfd_deleted or
+    (selection_selffd_exec and selection_selffd_interp and not filter_main_known_fd_use)
+falsepositives:
+  - >-
+    Shell process substitution (`diff <(cmd) <(cmd)`) passes /dev/fd paths to
+    child processes. The filter covers the common comparison utilities; scripts
+    using process substitution with other commands will surface and should be
+    excluded by their distinctive substring.
+  - >-
+    Some language runtimes and packers legitimately execute from memfd -
+    notably certain Go and Rust self-extracting binaries, and a few commercial
+    agents. Identify these by name during the test phase and exclude the
+    specific memfd name, not the memfd indicator itself.
+  - >-
+    Container runtimes that copy a runtime helper into a memfd for isolation
+    (runc does this for its own binary to prevent host-binary overwrite
+    attacks). This is a known and expected pattern on container hosts and must
+    be baselined before deployment there.
+  - >-
+    Security tooling that loads scanners or agents reflectively. Verify against
+    the fleet's own agent inventory.
+level: high

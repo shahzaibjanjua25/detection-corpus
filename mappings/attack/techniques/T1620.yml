@@ -1,0 +1,15 @@
+technique_id: T1620
+technique_name: "Reflective Code Loading"
+tactic: defense-evasion
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_memfd_fileless_execution
+    id: cdcaf137-1686-e5d0-461b-75a855cf374b
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers process creation from memfd and file-descriptor paths where the
+            sensor reports the path. Does not cover in-process reflective loading
+            (no new process), sensors that resolve away the memfd path, or
+            container-internal use invisible to the host sensor.
