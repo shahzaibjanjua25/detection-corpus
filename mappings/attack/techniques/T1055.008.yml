@@ -1,0 +1,16 @@
+technique_id: T1055.008
+technique_name: "Process Injection: Ptrace System Calls"
+tactic: defense-evasion
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_ptrace_injection
+    id: 13852087-ba7f-3eb1-5935-a4086e980d56
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers debugger attach, known injection tooling and shell-level
+            /proc/<pid>/mem writes. Does not cover direct ptrace calls from compiled
+            binaries, LD_PRELOAD injection (T1574.006), or eBPF and shared-memory
+            techniques. The auditd ptrace syscall variant is required for adequate
+            coverage.

@@ -1,0 +1,96 @@
+title: Linux Process Injection via ptrace
+id: 13852087-ba7f-3eb1-5935-a4086e980d56
+status: experimental
+description: |
+  Detects userland tooling being used to attach to and modify a running process:
+    gdb with inline commands, injection frameworks, and the shell-level
+    indicators of writing to another process's memory through /proc/<pid>/mem.
+    Injecting into a living process lets an adversary run code under the identity
+    and network reputation of a trusted service - an already-authenticated
+    database client, a service with a MAC policy exception - without creating a
+    new process that monitoring would attribute to them.
+references:
+  - https://attack.mitre.org/techniques/T1055/008/
+  - https://attack.mitre.org/techniques/T1055/009/
+author: DetectionForge
+date: 2024-03-30
+tags:
+  - attack.defense-evasion
+  - attack.t1055.008
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_gdb_attach:
+    Image|endswith:
+      - '/gdb'
+      - '/gdbserver'
+      - '/lldb'
+    CommandLine|contains:
+      - '-p '
+      - '--pid'
+      - 'attach'
+      - '-ex '
+      - '--eval-command'
+  selection_injector_tools:
+    Image|endswith:
+      - '/injector'
+      - '/linux-inject'
+      - '/mandibule'
+      - '/pyrasite'
+      - '/drakvuf'
+  selection_procmem_write:
+    # Writing another process's memory through procfs.
+    CommandLine|contains:
+      - '/proc/'
+  selection_procmem_target:
+    CommandLine|contains:
+      - '/mem'
+      - '/maps'
+      - '/syscall'
+  selection_procmem_verb:
+    CommandLine|contains:
+      - 'dd '
+      - 'tee '
+      - '> /proc/'
+      - 'write'
+      - 'open('
+  filter_main_self:
+    # A process reading its own maps is routine (profilers, runtimes).
+    CommandLine|contains:
+      - '/proc/self/'
+      - '/proc/$$/'
+  filter_main_debug_tools:
+    # Legitimate profiling and tracing read-only workflows.
+    Image|endswith:
+      - '/perf'
+      - '/strace'
+      - '/ltrace'
+      - '/py-spy'
+  condition: >
+    selection_gdb_attach or
+    selection_injector_tools or
+    (selection_procmem_write and selection_procmem_target and selection_procmem_verb
+      and not 1 of filter_main_*)
+falsepositives:
+  - >-
+    Developers and SREs debugging live processes with gdb -p, which is the
+    intended use of the tool. On engineering and staging hosts this is routine;
+    on production application servers it should be rare enough to review. Scope
+    by asset group, not by excluding gdb.
+  - >-
+    Crash-handling and core-collection tooling (abrt, systemd-coredump,
+    apport) that attaches to a faulting process. Identify the handler path and
+    exclude it after verification.
+  - >-
+    Application performance monitoring agents that read /proc/<pid>/maps for
+    symbolisation. The debug-tools filter covers the common profilers; a
+    commercial APM agent will need its own exclusion.
+  - >-
+    Container and sandbox runtimes reading peer process metadata for
+    namespace bookkeeping. Verify against the fleet's runtime before
+    promoting.
+  - >-
+    Memory-forensics and incident-response tooling run by the security team
+    itself. Expected; route from known responder accounts to a review queue.
+level: high
