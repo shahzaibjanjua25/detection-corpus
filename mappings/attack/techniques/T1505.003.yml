@@ -1,0 +1,15 @@
+technique_id: T1505.003
+technique_name: "Server Software Component: Web Shell"
+tactic: persistence
+platforms:
+  - linux
+rules:
+  - name: file_event_lnx_web_shell_drop
+    id: 0e5d2478-97b7-7885-ec24-9f14d8a59eda
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers script files written into web-served directories by web and
+            application server processes. Does not cover shells delivered through a
+            compromised deployment pipeline, shells placed in framework cache paths,
+            in-memory web shells, or served paths not present in the configured list.

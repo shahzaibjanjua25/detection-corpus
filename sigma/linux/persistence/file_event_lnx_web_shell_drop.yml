@@ -1,0 +1,108 @@
+title: Linux Web Shell Dropped in Web Root
+id: 0e5d2478-97b7-7885-ec24-9f14d8a59eda
+status: experimental
+description: |
+  Detects script files being created in web-served directories by processes that
+    are not part of a deployment pipeline - in particular, by the web server or
+    application server process itself. A web server writing a .php, .jsp or .aspx
+    file into its own document root is the classic post-exploitation signature of
+    a file-upload or RCE vulnerability, and it is one of the few Linux detections
+    where the process-plus-path combination is close to conclusive on its own.
+references:
+  - https://attack.mitre.org/techniques/T1505/003/
+author: DetectionForge
+date: 2024-03-31
+tags:
+  - attack.persistence
+  - attack.t1505.003
+logsource:
+  product: linux
+  category: file_event
+detection:
+  selection_webroot:
+    TargetFilename|contains:
+      - '/var/www/'
+      - '/srv/www/'
+      - '/usr/share/nginx/html/'
+      - '/usr/share/tomcat'
+      - '/opt/tomcat/webapps/'
+      - '/var/lib/tomcat/webapps/'
+      - '/home/www-data/'
+      - '/public_html/'
+      - '/htdocs/'
+  selection_script_ext:
+    TargetFilename|endswith:
+      - '.php'
+      - '.php3'
+      - '.php4'
+      - '.php5'
+      - '.php7'
+      - '.phtml'
+      - '.jsp'
+      - '.jspx'
+      - '.asp'
+      - '.aspx'
+      - '.cgi'
+      - '.pl'
+      - '.py'
+      - '.sh'
+  selection_webserver_writer:
+    # The decisive condition: the server process writing executable content.
+    Image|endswith:
+      - '/httpd'
+      - '/apache2'
+      - '/nginx'
+      - '/php-fpm'
+      - '/php'
+      - '/java'
+      - '/tomcat'
+      - '/gunicorn'
+      - '/uwsgi'
+      - '/node'
+  filter_main_deploy:
+    Image|endswith:
+      - '/git'
+      - '/rsync'
+      - '/scp'
+      - '/sftp-server'
+      - '/dpkg'
+      - '/rpm'
+      - '/composer'
+      - '/npm'
+      - '/ansible-playbook'
+      - '/unzip'
+      - '/tar'
+  filter_main_cache:
+    # Framework-generated cache and compiled templates, which are legitimate
+    # server-written PHP but live in known cache paths.
+    TargetFilename|contains:
+      - '/cache/'
+      - '/var/cache/'
+      - '/storage/framework/'
+      - '/tmp/'
+      - '/sessions/'
+  condition: selection_webroot and selection_script_ext and selection_webserver_writer and not 1 of filter_main_*
+falsepositives:
+  - >-
+    PHP frameworks that compile templates or build container caches into PHP
+    files at runtime (Symfony, Laravel, Twig, Smarty). This is the dominant
+    source and is the reason for the cache-path filter; a framework writing
+    outside the standard cache paths needs its specific directory added after
+    verification against the application's configuration.
+  - >-
+    Content management systems that write plugin or theme files when an
+    administrator installs an extension through the web UI - WordPress,
+    Drupal, Joomla and Magento all do this. Functionally indistinguishable
+    from a web shell drop at the file level. Where the fleet allows web-based
+    plugin installation, correlate with an authenticated admin session; where
+    it does not, this rule will detect that it is happening anyway, which is
+    itself worth knowing.
+  - >-
+    Application self-update mechanisms that fetch and write code. Treat as the
+    CMS case above: correlate with an administrative session or disable the
+    feature.
+  - >-
+    Build-on-deploy pipelines where the application server performs the build
+    step itself. Identify by the deployment window and parent process; the
+    deploy filter covers the common tools but not an in-process build.
+level: high
