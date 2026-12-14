@@ -1,0 +1,15 @@
+technique_id: T1552.001
+technique_name: "Unsecured Credentials: Credentials In Files"
+tactic: credential-access
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_credential_file_search
+    id: 8b21e372-9ac7-df99-eddb-a2ad277923c0
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers broad recursive credential searches using standard search utilities.
+            Does not cover targeted single-file reads, custom or compiled filesystem
+            walkers, interpreter-based searches, or credentials taken from
+            environment variables, memory or secrets managers.
