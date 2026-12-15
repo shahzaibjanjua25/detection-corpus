@@ -1,0 +1,96 @@
+title: Linux SSH Private Key Accessed by Unexpected Process
+id: 0c16c3c0-2ebc-a2b5-5ad0-6f1263cd1373
+status: experimental
+description: |
+  Detects SSH and TLS private key material being read, copied or archived by
+    processes that have no reason to touch it: cat, cp, tar, base64, curl and
+    similar, targeting ~/.ssh/id_*, /etc/ssh/ssh_host_*_key, .pem files and PKI
+    private key directories. A stolen private key is the highest-value credential
+    on a Linux estate - it is reusable, often passphrase-free, and frequently
+    grants access to many hosts - so the read is worth treating as high severity
+    even though the rule's precision depends on filtering the legitimate
+    readers well.
+references:
+  - https://attack.mitre.org/techniques/T1552/004/
+author: DetectionForge
+date: 2024-04-02
+tags:
+  - attack.credential-access
+  - attack.t1552.004
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_key_paths:
+    CommandLine|contains:
+      - '/.ssh/id_rsa'
+      - '/.ssh/id_dsa'
+      - '/.ssh/id_ecdsa'
+      - '/.ssh/id_ed25519'
+      - '/.ssh/identity'
+      - '/etc/ssh/ssh_host_'
+      - '/etc/pki/tls/private/'
+      - '/etc/ssl/private/'
+      - '.pem'
+      - '.key'
+  selection_read_tools:
+    Image|endswith:
+      - '/cat'
+      - '/head'
+      - '/tail'
+      - '/cp'
+      - '/mv'
+      - '/scp'
+      - '/tar'
+      - '/zip'
+      - '/gzip'
+      - '/base64'
+      - '/xxd'
+      - '/od'
+      - '/strings'
+      - '/curl'
+      - '/wget'
+      - '/nc'
+      - '/openssl'
+  filter_main_pubkey:
+    # Public keys and certificates are not secrets.
+    CommandLine|contains:
+      - '.pub'
+      - 'known_hosts'
+      - '/certs/'
+      - 'fullchain'
+      - 'cert.pem'
+      - 'chain.pem'
+  filter_main_keygen:
+    # Key generation and rotation legitimately write and read key paths.
+    ParentImage|endswith:
+      - '/ssh-keygen'
+      - '/certbot'
+      - '/dehydrated'
+      - '/acme.sh'
+  condition: selection_key_paths and selection_read_tools and not 1 of filter_main_*
+falsepositives:
+  - >-
+    Certificate automation renewing TLS material (certbot, acme.sh,
+    cert-manager) which reads and writes private keys on a schedule. The
+    parent-process filter covers the common clients; a containerised
+    cert-manager will need its own exclusion.
+  - >-
+    Configuration management distributing host keys or service certificates
+    during provisioning. Exclude the agent's Image path, confirmed in the test
+    phase, and expect a burst during fleet rebuilds.
+  - >-
+    Backup agents archiving /etc or home directories, which will read key files
+    as part of a wider set. Distinguish by whether the archive scope is the key
+    path specifically or a whole directory tree - an archive of /etc is
+    routine, `tar czf /tmp/k.tgz ~/.ssh` is not. This distinction cannot be
+    expressed in the rule and must be made in triage.
+  - >-
+    Developers copying their own key to a new machine or into a password
+    manager. Legitimate but worth a short conversation; route to review rather
+    than suppressing.
+  - >-
+    Monitoring checks that verify key file permissions, which may use stat
+    rather than the listed read tools - verify on the fleet's monitoring
+    stack.
+level: high

@@ -1,0 +1,16 @@
+technique_id: T1552.004
+technique_name: "Unsecured Credentials: Private Keys"
+tactic: credential-access
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_private_key_access
+    id: 0c16c3c0-2ebc-a2b5-5ad0-6f1263cd1373
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers private key access by common read, copy, archive and transfer
+            utilities. Does not cover reads by compiled binaries or interpreters,
+            SSH agent socket abuse, in-memory key theft, or keys stored outside the
+            enumerated paths. The auditd read watch in the hypothesis is required to
+            close the first of these.
