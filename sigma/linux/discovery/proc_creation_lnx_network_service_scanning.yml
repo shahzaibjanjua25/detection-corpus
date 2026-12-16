@@ -1,0 +1,94 @@
+title: Linux Network Service Discovery Scanning
+id: 0605dafa-3fe7-cacf-018d-2b4c8a2d9b9c
+status: experimental
+description: |
+  Detects port and service scanning launched from a Linux host: nmap, masscan,
+    zmap, rustscan, unicornscan, and the improvised equivalents built from nc -z
+    sweeps or bash /dev/tcp loops across a port or address range. A scan
+    originating from inside the estate means an adversary is mapping what their
+    foothold can reach, which is the step between initial access and lateral
+    movement. The improvised branch matters because scanners are rarely
+    pre-installed on servers, so an adversary without the ability to install
+    packages builds one from the shell.
+references:
+  - https://attack.mitre.org/techniques/T1046/
+author: DetectionForge
+date: 2024-04-03
+tags:
+  - attack.discovery
+  - attack.t1046
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_scanner_img:
+    Image|endswith:
+      - '/nmap'
+      - '/masscan'
+      - '/zmap'
+      - '/rustscan'
+      - '/unicornscan'
+      - '/hping3'
+      - '/zgrab'
+      - '/naabu'
+  selection_nc_sweep_img:
+    Image|endswith:
+      - '/nc'
+      - '/ncat'
+      - '/netcat'
+  selection_nc_sweep_args:
+    # Zero-I/O scan mode, the netcat port-sweep idiom.
+    CommandLine|contains:
+      - ' -z'
+      - '--send-only'
+  selection_shell_sweep:
+    # bash /dev/tcp loop across a range: requires both the socket path and
+    # loop-or-range syntax to avoid matching single-port health checks.
+    CommandLine|contains:
+      - '/dev/tcp/'
+  selection_shell_sweep_loop:
+    CommandLine|contains:
+      - 'for port'
+      - 'for p in'
+      - 'for i in'
+      - 'seq '
+      - '{1..'
+      - 'while read'
+  filter_main_monitoring:
+    # Monitoring agents legitimately probe single ports.
+    ParentImage|endswith:
+      - '/nagios'
+      - '/icinga2'
+      - '/zabbix_agentd'
+      - '/check_tcp'
+      - '/consul'
+      - '/kubelet'
+  condition: >
+    selection_scanner_img or
+    (selection_nc_sweep_img and selection_nc_sweep_args) or
+    (selection_shell_sweep and selection_shell_sweep_loop and not filter_main_monitoring)
+falsepositives:
+  - >-
+    Authorised vulnerability scanning and asset discovery from designated
+    scanner hosts (Nessus, Qualys, OpenVAS, internal nmap-based inventory).
+    This is the dominant volume source. Exclude by scanner asset group and
+    source address, never by the binary - an adversary using nmap on a scanner
+    host is still a finding, so the exclusion should be scoped as narrowly as
+    the estate allows.
+  - >-
+    Penetration tests and red-team engagements. Suppress by engagement window
+    and scoped host tag, with the window recorded.
+  - >-
+    Infrastructure automation that probes port reachability during deployment
+    or health gating - Kubernetes readiness checks, Consul, service mesh
+    bootstrap, and `nc -z` in wait-for-it style startup scripts. The
+    `nc -z` branch will fire on these; the monitoring parent filter covers the
+    common agents, but wait-for-it scripts run as /bin/sh and must be excluded
+    by their own distinctive substring.
+  - >-
+    Network engineers troubleshooting connectivity with hping3 or a single
+    nmap run. Low volume, route to review.
+  - >-
+    Container and CI environments where test suites scan localhost. Scope the
+    runner asset group.
+level: medium

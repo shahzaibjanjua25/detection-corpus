@@ -1,0 +1,15 @@
+technique_id: T1046
+technique_name: "Network Service Discovery"
+tactic: discovery
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_network_service_scanning
+    id: 0605dafa-3fe7-cacf-018d-2b4c8a2d9b9c
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers known scanner binaries, netcat zero-I/O sweeps and shell /dev/tcp
+            range loops. Does not cover compiled scanners under arbitrary names,
+            slow scanning, container-namespace scanning, or deliberate single-port
+            probing. A network-side scanning analytic is the required companion.
