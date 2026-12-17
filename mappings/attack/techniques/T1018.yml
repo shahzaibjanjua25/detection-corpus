@@ -1,0 +1,15 @@
+technique_id: T1018
+technique_name: "Remote System Discovery"
+tactic: discovery
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_remote_system_discovery
+    id: 77e7edfb-6e3b-adb1-7d48-be5879286d45
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers range-based ping sweeps, ARP and neighbour table dumps, and reads of
+            host inventory and SSH known-hosts files by common utilities. Does not
+            cover interpreter or compiled-binary reads, DNS/LDAP/cloud-metadata
+            discovery, or single-target probes.

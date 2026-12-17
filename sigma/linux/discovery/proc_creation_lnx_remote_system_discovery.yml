@@ -1,0 +1,100 @@
+title: Linux Remote System Discovery Sweep
+id: 77e7edfb-6e3b-adb1-7d48-be5879286d45
+status: experimental
+description: |
+  Detects enumeration of other hosts on the local network: ping sweeps across a
+    range, ARP cache and neighbour table dumps, and reads of host inventory files
+    such as /etc/hosts, ~/.ssh/known_hosts and ~/.ssh/config. known_hosts and the
+    SSH client config are the highest-value targets here, because they name hosts
+    the compromised account has already authenticated to - the adversary gets a
+    pre-validated lateral movement target list without sending a single packet.
+references:
+  - https://attack.mitre.org/techniques/T1018/
+author: DetectionForge
+date: 2024-04-04
+tags:
+  - attack.discovery
+  - attack.t1018
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_sweep_img:
+    Image|endswith:
+      - '/ping'
+      - '/fping'
+      - '/arping'
+      - '/nbtscan'
+  selection_sweep_range:
+    CommandLine|contains:
+      - 'for i in'
+      - 'seq '
+      - '{1..'
+      - '-g '
+      - '-a '
+      - '/24'
+      - '/16'
+  selection_arp_img:
+    Image|endswith:
+      - '/arp'
+      - '/ip'
+      - '/nmcli'
+  selection_arp_args:
+    CommandLine|contains:
+      - 'neigh'
+      - 'neighbour'
+      - '-a'
+      - '-n'
+  selection_inventory_files:
+    CommandLine|contains:
+      - '/etc/hosts'
+      - '/.ssh/known_hosts'
+      - '/.ssh/config'
+      - '/etc/hosts.allow'
+      - '/etc/resolv.conf'
+      - '/etc/ansible/hosts'
+      - '/etc/salt/roster'
+  selection_inventory_read:
+    Image|endswith:
+      - '/cat'
+      - '/head'
+      - '/tail'
+      - '/grep'
+      - '/awk'
+      - '/cut'
+      - '/sort'
+      - '/less'
+      - '/cp'
+  filter_main_monitoring:
+    ParentImage|endswith:
+      - '/nagios'
+      - '/icinga2'
+      - '/zabbix_agentd'
+      - '/collectd'
+      - '/telegraf'
+      - '/NetworkManager'
+  condition: >
+    (selection_sweep_img and selection_sweep_range) or
+    (selection_arp_img and selection_arp_args and not filter_main_monitoring) or
+    (selection_inventory_files and selection_inventory_read)
+falsepositives:
+  - >-
+    Monitoring agents polling reachability and collecting neighbour tables. The
+    parent filter covers the common agents; a custom monitoring script running
+    as /bin/sh will surface and needs excluding by its own path.
+  - >-
+    Network troubleshooting by administrators - `ip neigh`, `arp -a` and a ping
+    sweep are the first three commands anyone runs on a connectivity problem.
+    This is the dominant volume source and the reason the rule is medium and
+    routed to review rather than paging.
+  - >-
+    Configuration management and orchestration reading inventory files
+    (/etc/ansible/hosts, /etc/hosts) on every run. Exclude the agent path.
+  - >-
+    Container networking plugins and service discovery reading /etc/resolv.conf
+    and /etc/hosts at start-up. Expected and high volume on container hosts;
+    baseline before enabling there.
+  - >-
+    Scripts that cat /etc/hosts as part of their own startup validation.
+    Identify and exclude the specific script path.
+level: medium
