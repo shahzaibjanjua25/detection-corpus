@@ -1,0 +1,91 @@
+title: Linux Local Account and Group Enumeration
+id: bad809e3-1747-230f-bcf9-43c70ffce7a0
+status: experimental
+description: |
+  Detects enumeration of local accounts, groups and sudo entitlements: reads of
+    /etc/passwd, /etc/group and /etc/sudoers, and the getent/id/lastlog/who
+    family used to map who exists and who has privilege. Individually each of
+    these commands is unremarkable - this is the most commonly executed
+    reconnaissance on any Unix system, by adversaries and administrators alike -
+    so the rule is deliberately set to low and exists to feed correlation, where
+    several enumeration categories appearing from one process tree in a short
+    window is the actual signal.
+references:
+  - https://attack.mitre.org/techniques/T1087/001/
+author: DetectionForge
+date: 2024-04-05
+tags:
+  - attack.discovery
+  - attack.t1087.001
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_account_files:
+    CommandLine|contains:
+      - '/etc/passwd'
+      - '/etc/group'
+      - '/etc/sudoers'
+      - '/etc/sudoers.d'
+      - '/etc/shadow'
+      - '/var/log/lastlog'
+  selection_read_tools:
+    Image|endswith:
+      - '/cat'
+      - '/head'
+      - '/tail'
+      - '/grep'
+      - '/awk'
+      - '/cut'
+      - '/sort'
+      - '/less'
+      - '/more'
+      - '/strings'
+  selection_enum_img:
+    Image|endswith:
+      - '/getent'
+      - '/lastlog'
+      - '/lslogins'
+      - '/compgen'
+  selection_enum_args:
+    CommandLine|contains:
+      - 'passwd'
+      - 'group'
+      - 'shadow'
+      - 'sudoers'
+  selection_sudo_list:
+    CommandLine|contains:
+      - 'sudo -l'
+      - 'sudo --list'
+  filter_main_scripts:
+    # Interactive shell prompt and session tooling read these constantly.
+    ParentImage|endswith:
+      - '/sshd'
+      - '/login'
+      - '/systemd-logind'
+      - '/cron'
+      - '/useradd'
+      - '/usermod'
+  condition: >
+    (selection_account_files and selection_read_tools) or
+    (selection_enum_img and selection_enum_args) or
+    selection_sudo_list
+falsepositives:
+  - >-
+    Administrators checking their own entitlements with `sudo -l`, or looking up
+    a user with `getent passwd <name>`. Extremely common and entirely
+    legitimate; this alone makes the rule unsuitable for paging.
+  - >-
+    Shell scripts and application start-up code resolving a UID to a username,
+    which commonly greps /etc/passwd. High volume on application hosts;
+    exclude the specific calling script paths after a baseline period.
+  - >-
+    Monitoring, inventory and compliance tooling that collects the account
+    list on a schedule - CIS benchmark scripts in particular read all of these
+    files every run. Exclude by the tool's path or scheduling parent.
+  - >-
+    Configuration management auditing account state on every convergence run.
+    Exclude the agent path.
+  - >-
+    Backup agents archiving /etc, which read these files incidentally.
+level: low

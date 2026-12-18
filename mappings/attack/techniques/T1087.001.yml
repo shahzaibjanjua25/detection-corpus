@@ -1,0 +1,15 @@
+technique_id: T1087.001
+technique_name: "Account Discovery: Local Account"
+tactic: discovery
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_local_account_discovery
+    id: bad809e3-1747-230f-bcf9-43c70ffce7a0
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers account, group and sudo enumeration via common utilities and the
+            getent family. Does not cover libc-level or interpreter-based
+            enumeration, directory-service lookups, or single targeted lookups.
+            Intended as a correlation input; not suitable as a standalone alert.
