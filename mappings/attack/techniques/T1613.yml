@@ -1,0 +1,17 @@
+technique_id: T1613
+technique_name: "Container and Resource Discovery"
+tactic: discovery
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_container_resource_discovery
+    id: 70c28be2-5d1c-ba74-1f00-c9f0096f2665
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers container and cluster resource enumeration via CLI tools and reads of
+            the service account token and cloud metadata endpoint. Does not cover
+            off-host use of a stolen token (Kubernetes audit logs required),
+            client-library enumeration inside the application process, or any
+            operator-versus-workload distinction on sensors lacking container
+            attribution.

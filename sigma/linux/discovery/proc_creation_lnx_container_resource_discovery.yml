@@ -1,0 +1,98 @@
+title: Linux Container and Kubernetes Resource Discovery
+id: 70c28be2-5d1c-ba74-1f00-c9f0096f2665
+status: experimental
+description: |
+  Detects enumeration of container and orchestrator resources from inside a
+    workload: docker ps and image listing, kubectl get against pods, secrets,
+    nodes and service accounts, crictl and podman inspection, and direct reads of
+    the Kubernetes service account token. The service-account token read is the
+    important case - it is the credential that turns a single compromised pod
+    into API access, and in a correctly built image there is no reason for
+    anything but the application's own SDK to touch it.
+references:
+  - https://attack.mitre.org/techniques/T1613/
+author: DetectionForge
+date: 2024-04-06
+tags:
+  - attack.discovery
+  - attack.t1613
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_container_cli:
+    Image|endswith:
+      - '/docker'
+      - '/podman'
+      - '/crictl'
+      - '/ctr'
+      - '/nerdctl'
+  selection_container_verbs:
+    CommandLine|contains:
+      - ' ps'
+      - ' images'
+      - ' inspect'
+      - ' network ls'
+      - ' volume ls'
+      - ' container ls'
+  selection_kubectl_img:
+    Image|endswith:
+      - '/kubectl'
+      - '/oc'
+      - '/k9s'
+      - '/helm'
+  selection_kubectl_verbs:
+    CommandLine|contains:
+      - 'get secret'
+      - 'get pods'
+      - 'get nodes'
+      - 'get serviceaccount'
+      - 'get clusterrole'
+      - 'auth can-i'
+      - 'describe secret'
+      - 'get configmap'
+  selection_sa_token:
+    # The pod's own API credential and the cloud metadata endpoint.
+    CommandLine|contains:
+      - '/var/run/secrets/kubernetes.io/serviceaccount'
+      - '/run/secrets/kubernetes.io/serviceaccount'
+      - '169.254.169.254'
+      - 'metadata.google.internal'
+      - '/latest/meta-data'
+  filter_main_orchestrator:
+    ParentImage|endswith:
+      - '/kubelet'
+      - '/containerd'
+      - '/dockerd'
+      - '/kube-proxy'
+      - '/kubelet.sh'
+  condition: >
+    (selection_container_cli and selection_container_verbs and not filter_main_orchestrator) or
+    (selection_kubectl_img and selection_kubectl_verbs) or
+    selection_sa_token
+falsepositives:
+  - >-
+    Platform engineers and SREs operating the cluster. kubectl get pods is the
+    single most-run command in any Kubernetes estate. Scope by whether the
+    command originates from an operator workstation or bastion versus from
+    inside a workload container - the latter is the finding, the former is the
+    job. This distinction is the rule's main tuning lever and requires that the
+    sensor can attribute a process to a container.
+  - >-
+    CI/CD pipelines that query cluster state during deployment, and Helm
+    operations that enumerate resources. Scope the runner asset group.
+  - >-
+    Monitoring and cost-management agents enumerating containers and images.
+    The orchestrator parent filter covers the runtime's own calls; third-party
+    agents need their own exclusions.
+  - >-
+    Application SDKs reading the service account token legitimately, which is
+    the intended mechanism for in-cluster API access. The token branch will
+    fire on these; distinguish by whether the reading process is the
+    application's own runtime or a shell utility. A shell reading the token is
+    the case worth escalating.
+  - >-
+    Instance metadata reads by cloud SDKs and agents for credentials and
+    instance identity - normal on every cloud VM. The same
+    runtime-versus-shell distinction applies.
+level: medium
