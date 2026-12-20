@@ -1,0 +1,89 @@
+title: Linux Container Escape to Host
+id: 4bce94b9-b79f-7e6d-f616-d547d20aa14f
+status: experimental
+description: |
+  Detects the recognised container escape primitives: nsenter into PID 1's
+    namespaces, docker or crictl invoked against a mounted container runtime
+    socket, chroot or pivot_root onto a host filesystem mount, writes to the
+    cgroup release_agent, and runc/containerd binary overwrite attempts. These
+    are not ambiguous techniques - a workload process entering the host's
+    namespaces or driving the runtime socket has crossed the isolation boundary
+    the container exists to enforce, and there is no legitimate application
+    reason for it.
+references:
+  - https://attack.mitre.org/techniques/T1611/
+author: DetectionForge
+date: 2024-04-07
+tags:
+  - attack.privilege-escalation
+  - attack.t1611
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_nsenter:
+    Image|endswith: '/nsenter'
+    CommandLine|contains:
+      - '-t 1'
+      - '--target 1'
+      - '-t1'
+  selection_runtime_socket:
+    CommandLine|contains:
+      - '/var/run/docker.sock'
+      - '/run/docker.sock'
+      - '/run/containerd/containerd.sock'
+      - '/var/run/crio/crio.sock'
+      - '/run/podman/podman.sock'
+  selection_release_agent:
+    # cgroup v1 notify_on_release escape.
+    CommandLine|contains:
+      - 'release_agent'
+      - 'notify_on_release'
+  selection_chroot_host:
+    Image|endswith:
+      - '/chroot'
+      - '/pivot_root'
+    CommandLine|contains:
+      - '/host'
+      - '/mnt'
+      - '/rootfs'
+      - '/proc/1/root'
+  selection_runtime_overwrite:
+    # CVE-2019-5736 style overwrite of the runtime binary.
+    CommandLine|contains:
+      - '/proc/self/exe'
+      - '/proc/self/fd/'
+  selection_runtime_overwrite_target:
+    CommandLine|contains:
+      - 'runc'
+      - 'containerd-shim'
+  condition: >
+    selection_nsenter or
+    selection_runtime_socket or
+    selection_release_agent or
+    selection_chroot_host or
+    (selection_runtime_overwrite and selection_runtime_overwrite_target)
+falsepositives:
+  - >-
+    Node management and debugging tooling that legitimately uses nsenter to
+    enter host namespaces - `kubectl debug --profile=sysadmin`, some CNI
+    plugins, node problem detectors and certain monitoring agents. These are
+    the main source and must be inventoried before deployment; exclude by the
+    specific agent image and its expected arguments, not by the nsenter binary.
+  - >-
+    CI systems using docker-in-docker, which mount the runtime socket by
+    design. Scope the builder asset group; the practice itself is worth
+    flagging to the platform team as a standing risk.
+  - >-
+    Backup and image-scanning agents that talk to the runtime socket to
+    enumerate containers. Identify and exclude by agent path.
+  - >-
+    Installer and bootstrap containers that intentionally chroot into /host to
+    configure the node - a common pattern for node agents and operators
+    deployed as privileged DaemonSets. Verify each against its manifest and
+    exclude by image, recording why the privilege is required.
+  - >-
+    Legitimate use of /proc/1/root by host-level monitoring running in a
+    container with hostPID. Expected for some observability stacks; baseline
+    before enabling.
+level: high

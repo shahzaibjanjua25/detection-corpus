@@ -1,0 +1,16 @@
+technique_id: T1611
+technique_name: "Escape to Host"
+tactic: privilege-escalation
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_container_escape_to_host
+    id: 4bce94b9-b79f-7e6d-f616-d547d20aa14f
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers nsenter into host namespaces, runtime socket access, cgroup
+            release_agent abuse, chroot onto host mounts, and runtime binary
+            overwrite patterns. Does not cover kernel-exploit escapes, direct writes
+            to mounted host paths, or any case requiring container attribution on
+            sensors that lack it.
