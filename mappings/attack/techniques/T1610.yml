@@ -1,0 +1,17 @@
+technique_id: T1610
+technique_name: "Deploy Container"
+tactic: defense-evasion
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_privileged_container_deploy
+    id: d0ef2904-6012-091e-1a9d-1705a9548c0e
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers CLI-driven deployment of privileged or host-namespace-sharing
+            containers and host filesystem bind mounts. Does not cover pods created
+            through the Kubernetes API (admission control and audit logs required),
+            configurations expressed in compose or unit files, unenumerated
+            dangerous options, or the read-only versus read-write mount
+            distinction.

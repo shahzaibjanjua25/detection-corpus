@@ -1,0 +1,89 @@
+title: Linux Privileged Container Deployed
+id: d0ef2904-6012-091e-1a9d-1705a9548c0e
+status: experimental
+description: |
+  Detects containers being launched with configurations that dissolve the
+    isolation boundary: --privileged, host namespace sharing (--pid=host,
+    --net=host, --ipc=host), the host root filesystem bind-mounted into the
+    container, dangerous added capabilities (SYS_ADMIN, SYS_PTRACE, SYS_MODULE),
+    and AppArmor or seccomp set to unconfined. Deploying such a container is a
+    one-command route from container-level access to host-level access, and it
+    is also a way to run tooling on a host without installing anything on it.
+references:
+  - https://attack.mitre.org/techniques/T1610/
+author: DetectionForge
+date: 2024-04-08
+tags:
+  - attack.defense-evasion
+  - attack.t1610
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_runtime_img:
+    Image|endswith:
+      - '/docker'
+      - '/podman'
+      - '/nerdctl'
+      - '/ctr'
+  selection_run_verb:
+    CommandLine|contains:
+      - ' run '
+      - ' create '
+      - ' start '
+  selection_dangerous_flags:
+    CommandLine|contains:
+      - '--privileged'
+      - '--pid=host'
+      - '--pid host'
+      - '--net=host'
+      - '--network=host'
+      - '--ipc=host'
+      - '--uts=host'
+      - '--userns=host'
+      - '--cap-add=SYS_ADMIN'
+      - '--cap-add=SYS_PTRACE'
+      - '--cap-add=SYS_MODULE'
+      - '--cap-add=ALL'
+      - '--security-opt apparmor=unconfined'
+      - '--security-opt seccomp=unconfined'
+      - '--device=/dev/'
+  selection_host_mount:
+    CommandLine|contains:
+      - '-v /:/'
+      - '-v /:/host'
+      - '--mount type=bind,source=/,'
+      - '-v /etc:'
+      - '-v /root:'
+      - '-v /var/run/docker.sock'
+  filter_main_orchestrator:
+    ParentImage|endswith:
+      - '/kubelet'
+      - '/containerd'
+      - '/dockerd'
+  condition: >
+    (selection_runtime_img and selection_run_verb and
+      (selection_dangerous_flags or selection_host_mount) and
+      not filter_main_orchestrator)
+falsepositives:
+  - >-
+    Node agents, CSI and CNI plugins, and observability DaemonSets that
+    legitimately require privileged mode or host namespaces. On a Kubernetes
+    estate these are launched by the kubelet, which the parent filter excludes;
+    on plain Docker hosts they are launched by systemd units or scripts and will
+    surface. Inventory them and exclude by image name with the reason recorded.
+  - >-
+    Builder and CI containers using --privileged for docker-in-docker or for
+    building images. Scope the builder asset group.
+  - >-
+    Hardware-adjacent workloads that need --device passthrough: GPU inference,
+    media transcoding, storage agents. Exclude by the specific device path
+    rather than by the flag.
+  - >-
+    Network diagnostic containers run with --net=host by engineers for
+    troubleshooting. Low volume; route to review.
+  - >-
+    Backup and monitoring containers mounting /etc or host paths read-only. The
+    rule does not distinguish :ro from :rw; a read-only mount of /etc is lower
+    risk and that assessment must be made in triage.
+level: high
