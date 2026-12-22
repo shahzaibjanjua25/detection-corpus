@@ -1,0 +1,16 @@
+technique_id: T1021.004
+technique_name: "Remote Services: SSH"
+tactic: lateral-movement
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_ssh_lateral_movement
+    id: f87d3a5e-2b24-50f5-49e5-cafccd6799b5
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers outbound SSH with disabled host key checking, temporary-path identity
+            files, agent forwarding, and inline remote commands. Does not cover
+            movement with legitimately configured keys to known hosts, SSH client
+            libraries inside interpreters, agent socket hijacking, or non-SSH
+            protocols.

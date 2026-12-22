@@ -1,0 +1,97 @@
+title: Linux Lateral Movement via SSH With Harvested Key
+id: f87d3a5e-2b24-50f5-49e5-cafccd6799b5
+status: experimental
+description: |
+  Detects outbound SSH launched in a shape associated with lateral movement
+    rather than interactive administration: an identity file in a temporary or
+    world-writable path, host key checking disabled, agent forwarding enabled
+    toward an untrusted host, or a remote command executed directly as an
+    argument. StrictHostKeyChecking=no is the most telling of these - an
+    administrator connecting to a known host has the key cached, while an
+    adversary moving to a host for the first time from a script needs the prompt
+    suppressed.
+references:
+  - https://attack.mitre.org/techniques/T1021/004/
+author: DetectionForge
+date: 2024-04-09
+tags:
+  - attack.lateral-movement
+  - attack.t1021.004
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_ssh_img:
+    Image|endswith:
+      - '/ssh'
+      - '/scp'
+      - '/sftp'
+      - '/rsync'
+  selection_suspicious_opts:
+    CommandLine|contains:
+      - 'StrictHostKeyChecking=no'
+      - 'StrictHostKeyChecking no'
+      - 'UserKnownHostsFile=/dev/null'
+      - 'BatchMode=yes'
+      - '-o PasswordAuthentication=no'
+  selection_key_from_tmp:
+    CommandLine|contains:
+      - '-i /tmp/'
+      - '-i /var/tmp/'
+      - '-i /dev/shm/'
+      - '-i ./'
+      - '-i /run/user/'
+  selection_agent_forward:
+    CommandLine|contains:
+      - ' -A '
+      - 'ForwardAgent=yes'
+  selection_remote_command:
+    # ssh user@host 'command' - non-interactive execution on the target.
+    CommandLine|contains:
+      - '@'
+  selection_remote_command_verb:
+    CommandLine|contains:
+      - 'bash -c'
+      - 'sh -c'
+      - 'curl '
+      - 'wget '
+      - 'base64'
+      - 'nohup'
+      - 'systemctl'
+      - 'useradd'
+  filter_main_known_automation:
+    ParentImage|endswith:
+      - '/ansible-playbook'
+      - '/ansible'
+      - '/rsync'
+      - '/git'
+      - '/terraform'
+      - '/packer'
+  condition: >
+    selection_ssh_img and
+    (selection_suspicious_opts or selection_key_from_tmp or selection_agent_forward or
+      (selection_remote_command and selection_remote_command_verb)) and
+    not filter_main_known_automation
+falsepositives:
+  - >-
+    Automation and orchestration that connects to many hosts non-interactively
+    and legitimately disables host key prompts - Ansible, Terraform, Packer,
+    CI deployment steps, and cluster bootstrap scripts. This is the dominant
+    volume source. The parent filter covers the named tools; shell-wrapped
+    automation runs as /bin/sh and must be excluded by its own script path.
+  - >-
+    Build and release pipelines using scp or rsync with BatchMode to push
+    artefacts. Scope the runner asset group.
+  - >-
+    Administrators connecting to newly provisioned hosts, where
+    StrictHostKeyChecking=no is a pragmatic convenience. Common in
+    autoscaling estates; correlate with provisioning events.
+  - >-
+    Backup jobs that rsync over SSH on a schedule with a dedicated key.
+    Identify the key path and the schedule and exclude by both.
+  - >-
+    Agent forwarding used deliberately by engineers to reach a second hop
+    through a bastion. Legitimate but a standing risk worth surfacing - a
+    forwarded agent on a shared host can be hijacked by root, which is the
+    reason the flag is in this rule at all.
+level: medium
