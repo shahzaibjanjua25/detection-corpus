@@ -1,0 +1,16 @@
+technique_id: T1572
+technique_name: "Protocol Tunneling"
+tactic: command-and-control
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_protocol_tunneling
+    id: f44c75a2-6113-ca81-7e95-0eb259c47971
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers SSH remote and dynamic forwarding, known tunnelling utilities by
+            name, and socat listeners. Does not cover renamed binaries,
+            interpreter-internal or implant-internal tunnels, HTTP-layer tunnelling
+            through legitimate services, or loopback-only local forwarding. Network
+            telemetry is the required companion.

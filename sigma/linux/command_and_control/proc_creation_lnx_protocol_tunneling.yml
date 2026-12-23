@@ -1,0 +1,94 @@
+title: Linux Protocol Tunneling and Reverse Proxy Establishment
+id: f44c75a2-6113-ca81-7e95-0eb259c47971
+status: experimental
+description: |
+  Detects tunnels being established out of the estate: SSH remote and dynamic
+    port forwarding (-R, -D, -L with a bound listener), and the tunnelling
+    utilities that have become standard in intrusions - chisel, frp, ngrok,
+    cloudflared, gost, iodine and dnscat2. A tunnel converts an outbound,
+    firewall-permitted connection into inbound access to the internal network,
+    which is why it is often the step immediately after a foothold is
+    established and before lateral movement begins.
+references:
+  - https://attack.mitre.org/techniques/T1572/
+  - https://attack.mitre.org/techniques/T1090/
+author: DetectionForge
+date: 2024-04-10
+tags:
+  - attack.command-and-control
+  - attack.t1572
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_ssh_tunnel_img:
+    Image|endswith:
+      - '/ssh'
+      - '/autossh'
+  selection_ssh_tunnel_args:
+    CommandLine|contains:
+      - ' -R '
+      - ' -D '
+      - ' -w '
+      - 'RemoteForward'
+      - 'DynamicForward'
+      - 'PermitRemoteOpen'
+      - 'GatewayPorts'
+  selection_tunnel_tools:
+    Image|endswith:
+      - '/chisel'
+      - '/frpc'
+      - '/frps'
+      - '/ngrok'
+      - '/cloudflared'
+      - '/gost'
+      - '/iodine'
+      - '/dnscat2'
+      - '/dnscat'
+      - '/ptunnel'
+      - '/stunnel'
+      - '/sshuttle'
+      - '/revsocks'
+      - '/pivotnacci'
+  selection_socat_tunnel_img:
+    Image|endswith: '/socat'
+  selection_socat_tunnel_args:
+    CommandLine|contains:
+      - 'tcp-listen:'
+      - 'tcp4-listen:'
+      - 'udp-listen:'
+      - 'openssl-listen:'
+  filter_main_known_tunnels:
+    # Sanctioned connectivity agents, where the estate uses them.
+    ParentImage|endswith:
+      - '/systemd'
+      - '/autossh'
+  condition: >
+    (selection_ssh_tunnel_img and selection_ssh_tunnel_args) or
+    selection_tunnel_tools or
+    (selection_socat_tunnel_img and selection_socat_tunnel_args and not filter_main_known_tunnels)
+falsepositives:
+  - >-
+    Sanctioned remote-access and connectivity services where the estate uses
+    them - cloudflared for Zero Trust access, ngrok for a sanctioned demo
+    environment, autossh-maintained tunnels to a partner network. Each is a
+    legitimate configuration that looks exactly like the technique; exclude by
+    the specific host, service unit and destination, and record each exclusion
+    with its business owner.
+  - >-
+    Developers forwarding a local port to reach a remote database or a staging
+    service through a bastion (`ssh -L`). Extremely common on engineering
+    hosts. Note the rule requires a listener-bearing form, which reduces but
+    does not remove this; scope engineering asset groups to review.
+  - >-
+    Monitoring and support tooling that establishes persistent reverse tunnels
+    to a vendor for remote assistance. Verify the vendor relationship and
+    exclude by destination.
+  - >-
+    CI runners that tunnel to reach test environments. Scope the runner asset
+    group.
+  - >-
+    stunnel used legitimately to wrap a plaintext protocol in TLS, which is a
+    hardening measure rather than an attack. Exclude by the configured service
+    unit after verification.
+level: high
