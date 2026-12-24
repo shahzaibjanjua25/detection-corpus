@@ -1,0 +1,83 @@
+title: Linux Process Masquerading as System Binary
+id: 5fc46d03-5a6c-93c1-fd6e-97027fba7c2b
+status: experimental
+description: |
+  Detects processes bearing the name of a core system binary while executing
+    from a path where that binary does not belong - a process called sshd,
+    systemd, kworker or cron running from /tmp, /dev/shm or a home directory.
+    The adversary's goal is to survive a glance at ps output, which is the single
+    most common triage step on a Linux host. Because the real binaries live in
+    fixed, packaged locations, the name-and-path mismatch is close to
+    conclusive: there is no supported configuration in which /tmp/systemd is
+    legitimate.
+references:
+  - https://attack.mitre.org/techniques/T1036/005/
+author: DetectionForge
+date: 2024-04-11
+tags:
+  - attack.defense-evasion
+  - attack.t1036.005
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_system_names:
+    Image|endswith:
+      - '/sshd'
+      - '/systemd'
+      - '/systemd-journald'
+      - '/systemd-resolved'
+      - '/kworker'
+      - '/kthreadd'
+      - '/ksoftirqd'
+      - '/migration'
+      - '/cron'
+      - '/crond'
+      - '/rsyslogd'
+      - '/dbus-daemon'
+      - '/udevd'
+      - '/auditd'
+      - '/agetty'
+      - '/init'
+  selection_wrong_path:
+    Image|contains:
+      - '/tmp/'
+      - '/var/tmp/'
+      - '/dev/shm/'
+      - '/home/'
+      - '/root/'
+      - '/run/user/'
+      - '/var/www/'
+      - '/opt/.'
+  selection_kernel_thread_impersonation:
+    # Kernel threads have no executable image and appear in brackets.
+    # A real file on disk with a bracketed name is always suspicious.
+    Image|contains:
+      - '[kworker'
+      - '[kthreadd'
+      - '[ksoftirqd'
+      - '[migration'
+      - '[rcu_'
+  condition: (selection_system_names and selection_wrong_path) or selection_kernel_thread_impersonation
+falsepositives:
+  - >-
+    Container images whose filesystem layout places systemd or sshd under a path
+    that the host sensor reports with an overlay or merged-directory prefix
+    containing one of the matched substrings. This is the main source and must
+    be checked before deployment: verify how the sensor renders container
+    process paths on the fleet's runtime.
+  - >-
+    Development and testing of system software - a developer building and
+    running a patched sshd from a home directory. Legitimate on engineering
+    hosts; scope that asset group rather than removing the name from the list.
+  - >-
+    Software compiled and run from /opt subdirectories whose names begin with a
+    dot, which the '/opt/.' pattern targets. Verify against the fleet's
+    installed software before deployment.
+  - >-
+    Test harnesses and integration suites that start a private instance of a
+    daemon from a build directory. Scope the builder asset group.
+  - >-
+    Chroot and debootstrap environments where a real systemd lives under a
+    staged path. Identify the staging root and exclude it specifically.
+level: high

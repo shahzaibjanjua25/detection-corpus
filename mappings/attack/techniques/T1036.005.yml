@@ -1,0 +1,16 @@
+technique_id: T1036.005
+technique_name: "Masquerading: Match Legitimate Resource Name or Location"
+tactic: defense-evasion
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_binary_masquerading
+    id: 5fc46d03-5a6c-93c1-fd6e-97027fba7c2b
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers name-and-path mismatches for commonly impersonated system binaries
+            and bracketed kernel-thread names on disk. Does not cover argv[0]
+            spoofing, implants placed in legitimate system directories, names outside
+            the enumerated list, or unresolvable paths. The argv[0]-versus-exe
+            comparison is the required companion.
