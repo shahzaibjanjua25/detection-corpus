@@ -1,0 +1,16 @@
+technique_id: T1560.001
+technique_name: "Archive Collected Data: Archive via Utility"
+tactic: collection
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_archive_data_staging
+    id: f9f0c821-3737-f5f8-8fff-d2ea920cc519
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers archive creation pairing sensitive sources with staging destinations,
+            and password-protected archive creation. Does not cover
+            interpreter-internal or compiled archiving, archive-free streaming
+            exfiltration, archives written outside staging paths, or unenumerated
+            source directories.

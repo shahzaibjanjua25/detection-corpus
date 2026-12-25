@@ -1,0 +1,104 @@
+title: Linux Data Staged in Archive Before Exfiltration
+id: f9f0c821-3737-f5f8-8fff-d2ea920cc519
+status: experimental
+description: |
+  Detects collected data being compressed into an archive in a staging
+    directory, particularly with a password or encryption flag: tar, zip -P,
+    7z -p, rar -hp and gpg -c writing into /tmp, /dev/shm or a web-served
+    directory. Archiving is the step between collection and exfiltration, and the
+    combination that matters is the source being sensitive and the destination
+    being a staging path - an adversary packs /etc, /home or a database directory
+    into /tmp, not into a backup volume.
+references:
+  - https://attack.mitre.org/techniques/T1560/001/
+author: DetectionForge
+date: 2024-04-12
+tags:
+  - attack.collection
+  - attack.t1560.001
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_archive_img:
+    Image|endswith:
+      - '/tar'
+      - '/zip'
+      - '/7z'
+      - '/7za'
+      - '/rar'
+      - '/gzip'
+      - '/bzip2'
+      - '/xz'
+      - '/gpg'
+      - '/zstd'
+  selection_staging_dest:
+    CommandLine|contains:
+      - '/tmp/'
+      - '/var/tmp/'
+      - '/dev/shm/'
+      - '/var/www/'
+      - '/srv/www/'
+      - '/public_html/'
+      - '/run/user/'
+  selection_sensitive_source:
+    CommandLine|contains:
+      - '/etc'
+      - '/home'
+      - '/root'
+      - '/var/lib/mysql'
+      - '/var/lib/postgresql'
+      - '/var/lib/docker'
+      - '/opt/app'
+      - '/srv/data'
+      - '.ssh'
+      - 'backup'
+      - 'dump'
+  selection_password_flag:
+    # Password-protected archives, used to defeat content inspection on the
+    # way out. Fires regardless of destination.
+    CommandLine|contains:
+      - 'zip -P'
+      - 'zip --password'
+      - '7z a -p'
+      - '7za a -p'
+      - 'rar a -hp'
+      - 'rar a -p'
+      - 'gpg -c'
+      - 'gpg --symmetric'
+  filter_main_backup:
+    ParentImage|endswith:
+      - '/bacula-fd'
+      - '/duplicity'
+      - '/restic'
+      - '/borg'
+      - '/rsnapshot'
+      - '/logrotate'
+      - '/dpkg'
+      - '/rpm'
+  condition: >
+    (selection_archive_img and selection_staging_dest and selection_sensitive_source
+      and not filter_main_backup) or
+    (selection_password_flag and not filter_main_backup)
+falsepositives:
+  - >-
+    Backup jobs that stage archives in temporary directories before shipping
+    them. The parent filter covers the common backup agents; a shell-script
+    backup running as /bin/sh will surface and must be excluded by its own
+    path and schedule.
+  - >-
+    Support bundle and diagnostic collection - vendor support scripts routinely
+    tar /etc and application directories into /tmp. This is the closest
+    legitimate analogue to the technique and the hardest to separate;
+    identify the vendor scripts in use and exclude them specifically.
+  - >-
+    Log rotation and archival writing compressed logs to temporary paths.
+    Covered by the logrotate parent filter where logrotate drives it.
+  - >-
+    Developers packaging source or build artefacts into /tmp. Common on
+    engineering hosts; scope that asset group.
+  - >-
+    Legitimate use of password-protected archives to send files to a third
+    party. Low volume and worth reviewing in any case, since it is also how
+    data leaves without inspection.
+level: medium
