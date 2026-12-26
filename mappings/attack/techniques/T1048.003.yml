@@ -1,0 +1,16 @@
+technique_id: T1048.003
+technique_name: "Exfiltration Over Alternative Protocol: Exfiltration Over Unencrypted Non-C2 Protocol"
+tactic: exfiltration
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_data_exfiltration_transfer
+    id: 0def9b5a-4a53-21d3-3d7b-d5cb49e4ded6
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers upload-direction invocations of curl, wget, ftp/tftp and file-piped
+            netcat. Does not cover interpreter or implant-based uploads,
+            exfiltration over an existing C2 channel, uploads to sanctioned cloud
+            services, or DNS and ICMP exfiltration. Outbound network telemetry is the
+            required companion.

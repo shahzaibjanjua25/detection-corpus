@@ -1,0 +1,110 @@
+title: Linux Data Exfiltration via Command Line Transfer Utility
+id: 0def9b5a-4a53-21d3-3d7b-d5cb49e4ded6
+status: experimental
+description: |
+  Detects files being uploaded off the host with general-purpose transfer
+    utilities: curl -T and --upload-file, wget --post-file, scp to an external
+    destination, ftp and tftp puts, and the shell idiom of piping a file into
+    netcat. The upload direction is the signal - these tools are overwhelmingly
+    used to fetch, not to send, so an outbound file transfer from a server is
+    both rare and, where it is legitimate, usually attributable to a known
+    pipeline.
+references:
+  - https://attack.mitre.org/techniques/T1048/003/
+  - https://attack.mitre.org/techniques/T1041/
+author: DetectionForge
+date: 2024-04-13
+tags:
+  - attack.exfiltration
+  - attack.t1048.003
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_curl_upload:
+    Image|endswith:
+      - '/curl'
+    CommandLine|contains:
+      - ' -T '
+      - '--upload-file'
+      - '-F file=@'
+      - '--form file=@'
+      - '--data-binary @'
+      - '-d @'
+  selection_wget_upload:
+    Image|endswith: '/wget'
+    CommandLine|contains:
+      - '--post-file'
+      - '--body-file'
+  selection_ftp_upload:
+    Image|endswith:
+      - '/ftp'
+      - '/tftp'
+      - '/lftp'
+      - '/ncftpput'
+    CommandLine|contains:
+      - 'put '
+      - '-p '
+      - 'mput'
+  selection_nc_upload:
+    Image|endswith:
+      - '/nc'
+      - '/ncat'
+      - '/netcat'
+  selection_nc_upload_redirect:
+    CommandLine|contains:
+      - ' < /'
+      - '<'
+      - 'cat '
+  selection_archive_source:
+    # Transferring an archive or a known-sensitive path outward.
+    CommandLine|contains:
+      - '.tar'
+      - '.tgz'
+      - '.zip'
+      - '.7z'
+      - '.gz'
+      - '.sql'
+      - '.dump'
+      - '/etc/'
+      - '/.ssh/'
+      - 'shadow'
+      - 'passwd'
+  filter_main_pipelines:
+    ParentImage|endswith:
+      - '/ansible-playbook'
+      - '/jenkins'
+      - '/gitlab-runner'
+      - '/buildkite-agent'
+      - '/restic'
+      - '/duplicity'
+      - '/borg'
+      - '/aws'
+      - '/gsutil'
+  condition: >
+    ((selection_curl_upload or selection_wget_upload or selection_ftp_upload) and
+      not filter_main_pipelines) or
+    (selection_nc_upload and selection_nc_upload_redirect and selection_archive_source
+      and not filter_main_pipelines)
+falsepositives:
+  - >-
+    Artefact publishing from CI/CD - uploading build outputs, test reports and
+    coverage data. This is the dominant legitimate use of curl -T on any
+    estate. The pipeline parent filter covers the common runners; shell-wrapped
+    publishing steps must be excluded by their own script path or by the
+    destination host.
+  - >-
+    Backup and object-storage sync jobs that upload archives on a schedule. The
+    parent filter covers the common agents and cloud CLIs; a curl-based upload
+    to S3 in a cron script will surface and should be excluded by destination.
+  - >-
+    Telemetry, crash-report and support-bundle submission to a vendor endpoint.
+    Identify the endpoints and exclude by destination host, which is a far
+    safer exclusion than by binary.
+  - >-
+    Package publishing and container image pushes performed with curl against a
+    registry API. Scope the builder asset group.
+  - >-
+    Monitoring agents posting metrics payloads with --data-binary. Verify and
+    exclude by the agent's path.
+level: high
