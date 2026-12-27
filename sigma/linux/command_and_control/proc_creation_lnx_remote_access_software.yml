@@ -1,0 +1,97 @@
+title: Linux Remote Access Software Installed or Executed
+id: f882afae-a98f-731c-7cdc-f1e67bbddf1f
+status: experimental
+description: |
+  Detects installation or execution of third-party remote access software on a
+    Linux host: AnyDesk, RustDesk, TeamViewer, ScreenConnect, Atera, Splashtop,
+    and the headless VNC servers used in the same way. Commodity remote access
+    tooling gives an adversary a stable, encrypted, signed channel that most
+    network controls permit because it looks like sanctioned IT support traffic -
+    which is why it has become a standard replacement for custom C2 in both
+    ransomware and espionage intrusions.
+references:
+  - https://attack.mitre.org/techniques/T1219/
+author: DetectionForge
+date: 2024-04-14
+tags:
+  - attack.command-and-control
+  - attack.t1219
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_rat_img:
+    Image|endswith:
+      - '/anydesk'
+      - '/rustdesk'
+      - '/teamviewerd'
+      - '/teamviewer'
+      - '/ScreenConnect.ClientService'
+      - '/screenconnect'
+      - '/AteraAgent'
+      - '/splashtop'
+      - '/SRServer'
+      - '/supremo'
+      - '/dwagent'
+      - '/getscreen'
+      - '/rport'
+  selection_vnc_img:
+    Image|endswith:
+      - '/x11vnc'
+      - '/vncserver'
+      - '/Xvnc'
+      - '/tigervncserver'
+  selection_vnc_args:
+    # Headless, password-free, publicly bound VNC - the attacker shape.
+    CommandLine|contains:
+      - '-nopw'
+      - '-forever'
+      - '-shared'
+      - '-rfbport'
+      - '-listen'
+  selection_install:
+    CommandLine|contains:
+      - 'anydesk'
+      - 'rustdesk'
+      - 'teamviewer'
+      - 'screenconnect'
+      - 'ateraagent'
+      - 'splashtop'
+      - 'dwagent'
+  selection_install_verb:
+    Image|endswith:
+      - '/dpkg'
+      - '/rpm'
+      - '/apt-get'
+      - '/dnf'
+      - '/yum'
+      - '/curl'
+      - '/wget'
+  condition: >
+    selection_rat_img or
+    (selection_vnc_img and selection_vnc_args) or
+    (selection_install and selection_install_verb)
+falsepositives:
+  - >-
+    Estates that legitimately use one of these products for IT support. This is
+    the decisive question and must be answered before deployment: if the
+    organisation uses AnyDesk, then AnyDesk is not an indicator and the rule
+    must be narrowed to the products it does not use. An allowlist of sanctioned
+    remote access software, maintained by IT, is the rule's foundation.
+  - >-
+    Managed service providers whose agents (Atera, ScreenConnect, N-able) are
+    installed by contract on managed hosts. Verify against the MSP inventory and
+    exclude by product and host group, not globally.
+  - >-
+    Engineering workstations where a developer uses a remote desktop tool to
+    reach their own machine. Scope the workstation asset group separately from
+    servers - on servers, none of this should be present.
+  - >-
+    Legitimate headless VNC for a build farm or a lab, where the -nopw and
+    -forever flags may be set deliberately. Identify those hosts and exclude by
+    asset group, noting the exposure.
+  - >-
+    Package mirror and repository hosts that cache these packages without
+    running them - the install branch may fire on a mirror sync. Exclude mirror
+    hosts.
+level: high

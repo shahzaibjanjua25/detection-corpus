@@ -1,0 +1,16 @@
+technique_id: T1219
+technique_name: "Remote Access Tools"
+tactic: command-and-control
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_remote_access_software
+    id: f882afae-a98f-731c-7cdc-f1e67bbddf1f
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers execution and installation of enumerated remote access products and
+            headless password-free VNC. Does not cover renamed or portable binaries,
+            products outside the list, browser-delivered remote access, or use of a
+            product the estate has sanctioned. Network detection of vendor endpoints
+            and software inventory are the required companions.
