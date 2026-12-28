@@ -1,0 +1,16 @@
+technique_id: T1496
+technique_name: "Resource Hijacking"
+tactic: impact
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_resource_hijacking_mining
+    id: 7dd01f82-19ab-705c-e8cf-84af5a23048a
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers known miner binaries, stratum protocol strings, known pool domains
+            and miner tuning flags. Does not cover renamed miners configured from
+            file, proxied mining, CPU-throttled miners, container-internal mining
+            without attribution, or in-application mining. A sustained-CPU analytic
+            is the required companion and the durable detection.

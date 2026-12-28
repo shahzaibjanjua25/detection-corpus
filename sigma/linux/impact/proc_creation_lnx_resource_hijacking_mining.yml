@@ -1,0 +1,108 @@
+title: Linux Cryptocurrency Mining Activity
+id: 7dd01f82-19ab-705c-e8cf-84af5a23048a
+status: experimental
+description: |
+  Detects cryptocurrency mining: known miner binaries (xmrig, cpuminer,
+    ethminer, t-rex, nbminer), the stratum pool protocol in a command line, pool
+    domains and wallet-address arguments, and the configuration flags miners use
+    to maximise throughput. Mining is the most common end state for opportunistic
+    Linux compromise - exposed Docker APIs, Redis instances and
+    vulnerable web applications are mined within hours - which makes it both a
+    frequent finding and a reliable indicator that a host was reachable and
+    exploitable.
+references:
+  - https://attack.mitre.org/techniques/T1496/
+author: DetectionForge
+date: 2024-04-15
+tags:
+  - attack.impact
+  - attack.t1496
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_miner_img:
+    Image|endswith:
+      - '/xmrig'
+      - '/xmr-stak'
+      - '/cpuminer'
+      - '/minerd'
+      - '/ethminer'
+      - '/t-rex'
+      - '/nbminer'
+      - '/lolminer'
+      - '/phoenixminer'
+      - '/kinsing'
+      - '/sysrv'
+      - '/dero-miner'
+  selection_stratum:
+    CommandLine|contains:
+      - 'stratum+tcp://'
+      - 'stratum+ssl://'
+      - 'stratum1+tcp://'
+      - 'stratum2+tcp://'
+  selection_pool_domains:
+    CommandLine|contains:
+      - 'pool.minexmr'
+      - 'supportxmr'
+      - 'nanopool'
+      - 'moneroocean'
+      - 'nicehash'
+      - 'f2pool'
+      - 'herominers'
+      - 'hashvault'
+      - 'c3pool'
+      - '2miners'
+  selection_miner_flags:
+    CommandLine|contains:
+      - '--donate-level'
+      - '--cpu-priority'
+      - '--randomx'
+      - '--coin=monero'
+      - '--algo=rx/0'
+      - '--algo=cryptonight'
+      - '--nicehash'
+      - '--huge-pages'
+  selection_wallet_arg:
+    CommandLine|contains:
+      - '-u 4'
+      - '--user=4'
+      - '--wallet'
+      - '-o '
+  selection_wallet_pool:
+    CommandLine|contains:
+      - ':3333'
+      - ':4444'
+      - ':5555'
+      - ':7777'
+      - ':14444'
+      - ':45700'
+  condition: >
+    selection_miner_img or
+    selection_stratum or
+    selection_pool_domains or
+    selection_miner_flags or
+    (selection_wallet_arg and selection_wallet_pool)
+falsepositives:
+  - >-
+    Legitimate mining, where the organisation or an individual engineer mines
+    deliberately on owned hardware. Rare in a corporate estate and generally a
+    policy violation rather than a security incident, but it must be
+    distinguished: check whether the host is in scope for acceptable-use policy
+    before treating it as compromise.
+  - >-
+    Blockchain development and testing, where test nets and mining simulators
+    run legitimately. Scope the engineering or research asset group.
+  - >-
+    Security research and malware analysis hosts that execute miner samples
+    deliberately. Expected; tag those hosts and route to a research queue.
+  - >-
+    Benchmarking tools that use mining algorithms as a CPU load generator, and
+    which may set huge-pages or priority flags. Verify the specific tool and
+    exclude by its path.
+  - >-
+    Port-number collisions: the common pool ports are not exclusive to mining,
+    so the wallet-plus-port branch is the weakest and may match unrelated
+    services. It is paired with a wallet-shaped argument for that reason, and
+    remains the branch most likely to produce a false match.
+level: high
