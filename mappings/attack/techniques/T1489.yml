@@ -1,0 +1,17 @@
+technique_id: T1489
+technique_name: "Service Stop"
+tactic: impact
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_security_service_stop
+    id: ebd174b8-3b90-1689-fa79-ba28c31c2034
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers service stop, disable and mask operations and name-based mass kills
+            against security, logging, backup and database services. Does not cover
+            PID-based kills, direct signalling from compiled binaries, services
+            outside the configured list, configuration-based agent disabling, or
+            container-internal stops. Agent health monitoring is the required
+            companion.

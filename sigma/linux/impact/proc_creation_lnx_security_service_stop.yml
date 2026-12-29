@@ -1,0 +1,115 @@
+title: Linux Security and Logging Services Stopped
+id: ebd174b8-3b90-1689-fa79-ba28c31c2034
+status: experimental
+description: |
+  Detects security, logging, backup and database services being stopped,
+    disabled or masked: systemctl stop and mask against EDR agents, rsyslog,
+    auditd, firewalld and backup daemons, plus mass service enumeration followed
+    by stops. Stopping services serves two purposes that often appear together -
+    removing the controls that would detect the next action, and stopping
+    database and backup processes so that their files can be encrypted, which is
+    standard pre-ransomware preparation.
+references:
+  - https://attack.mitre.org/techniques/T1489/
+author: DetectionForge
+date: 2024-04-16
+tags:
+  - attack.impact
+  - attack.t1489
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_ctl_img:
+    Image|endswith:
+      - '/systemctl'
+      - '/service'
+      - '/rc-service'
+      - '/invoke-rc.d'
+  selection_stop_verb:
+    CommandLine|contains:
+      - 'stop '
+      - 'disable '
+      - 'mask '
+      - 'kill '
+  selection_target_service:
+    CommandLine|contains:
+      - 'rsyslog'
+      - 'syslog-ng'
+      - 'auditd'
+      - 'firewalld'
+      - 'ufw'
+      - 'apparmor'
+      - 'falcon-sensor'
+      - 'sentinelone'
+      - 'sentinelagent'
+      - 'cbagent'
+      - 'cb-response'
+      - 'wazuh-agent'
+      - 'ossec'
+      - 'osqueryd'
+      - 'filebeat'
+      - 'auditbeat'
+      - 'splunkd'
+      - 'td-agent'
+      - 'fluentd'
+      - 'clamav'
+      - 'bacula'
+      - 'veeam'
+      - 'restic'
+      - 'mysqld'
+      - 'mariadb'
+      - 'postgresql'
+      - 'mongod'
+      - 'redis'
+      - 'elasticsearch'
+  selection_mass_kill_img:
+    Image|endswith:
+      - '/pkill'
+      - '/killall'
+  selection_mass_kill_args:
+    CommandLine|contains:
+      - 'mysqld'
+      - 'postgres'
+      - 'mongod'
+      - 'oracle'
+      - 'veeam'
+      - 'bacula'
+      - 'falcon'
+      - 'wazuh'
+      - 'osquery'
+      - 'splunkd'
+  filter_main_pkgmgr:
+    ParentImage|endswith:
+      - '/dpkg'
+      - '/rpm'
+      - '/apt-get'
+      - '/dnf'
+      - '/yum'
+      - '/unattended-upgrade'
+  condition: >
+    ((selection_ctl_img and selection_stop_verb and selection_target_service) or
+     (selection_mass_kill_img and selection_mass_kill_args))
+    and not filter_main_pkgmgr
+falsepositives:
+  - >-
+    Package upgrades that restart services as part of installation. The
+    package-manager parent filter covers the common path; maintainer scripts
+    calling systemctl as /bin/sh will surface and should be correlated with
+    package activity in the same process tree.
+  - >-
+    Planned maintenance - database restarts, log pipeline reconfiguration,
+    agent upgrades. This is the main legitimate source and is best handled by
+    correlating with the change calendar rather than by rule exclusions, since
+    the commands are identical to the attack.
+  - >-
+    Configuration management converging service state, which may stop a service
+    it believes should not be running. Exclude the agent path.
+  - >-
+    Container and orchestration lifecycle operations that stop containerised
+    database or logging services. Scope container hosts separately.
+  - >-
+    Troubleshooting: stopping a database to resolve a lock or a disk-space
+    incident. Expected and legitimate; the rule's value is that the stop is
+    recorded with an actor either way.
+level: high
