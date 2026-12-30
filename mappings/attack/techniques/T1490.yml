@@ -1,0 +1,17 @@
+technique_id: T1490
+technique_name: "Inhibit System Recovery"
+tactic: impact
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_inhibit_system_recovery
+    id: bf913e5a-442a-cb66-fdb9-901e9fd5ac6a
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers on-host snapshot deletion, backup repository destruction and force
+            pruning, and wiping of backup paths. Does not cover off-host repository
+            deletion with stolen credentials, storage array or hypervisor API
+            operations, direct syscall-based destruction, unenumerated backup paths,
+            or gradual backup corruption. Immutable backups and backup-side telemetry
+            are the required companions.

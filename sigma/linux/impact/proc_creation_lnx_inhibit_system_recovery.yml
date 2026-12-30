@@ -1,0 +1,121 @@
+title: Linux Backup and Recovery Capability Destroyed
+id: bf913e5a-442a-cb66-fdb9-901e9fd5ac6a
+status: experimental
+description: |
+  Detects destruction of the means to recover a host: deletion of LVM and
+    filesystem snapshots, removal of Btrfs and ZFS snapshots, destruction of
+    restic, borg and Veeam repositories, wiping of /var/backups and backup mount
+    points, and emptying of the Timeshift or snapper snapshot stores. This almost
+    always immediately precedes encryption or destruction, because the adversary
+    must remove the cheap recovery path before the expensive one is the only
+    option left. On its own it has essentially no benign explanation at scale.
+references:
+  - https://attack.mitre.org/techniques/T1490/
+author: DetectionForge
+date: 2024-04-17
+tags:
+  - attack.impact
+  - attack.t1490
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_lvm_snapshot:
+    Image|endswith:
+      - '/lvremove'
+      - '/vgremove'
+      - '/lvchange'
+    CommandLine|contains:
+      - 'snap'
+      - '-f '
+      - '--force'
+  selection_btrfs_zfs:
+    Image|endswith:
+      - '/btrfs'
+      - '/zfs'
+  selection_btrfs_zfs_args:
+    CommandLine|contains:
+      - 'subvolume delete'
+      - 'snapshot -d'
+      - 'destroy'
+      - 'rollback'
+  selection_snapshot_tools:
+    Image|endswith:
+      - '/timeshift'
+      - '/snapper'
+    CommandLine|contains:
+      - 'delete'
+      - '--delete'
+      - 'remove'
+  selection_repo_destroy:
+    CommandLine|contains:
+      - 'restic forget'
+      - 'restic prune'
+      - 'borg delete'
+      - 'borg prune'
+      - 'duplicity remove'
+      - 'bacula'
+      - 'veeamconfig'
+  selection_repo_destroy_force:
+    CommandLine|contains:
+      - '--prune'
+      - '--force'
+      - '--keep-last 0'
+      - 'delete --repo'
+      - '-f'
+  selection_backup_paths:
+    CommandLine|contains:
+      - '/var/backups'
+      - '/backup'
+      - '/backups'
+      - '/snapshots'
+      - '/.snapshots'
+      - '/mnt/backup'
+      - '/srv/backup'
+  selection_destroy_verb:
+    Image|endswith:
+      - '/rm'
+      - '/shred'
+      - '/find'
+      - '/wipefs'
+      - '/mkfs'
+      - '/dd'
+  filter_main_scheduled_retention:
+    # Scheduled retention pruning is the normal lifecycle of a backup repo.
+    ParentImage|endswith:
+      - '/cron'
+      - '/crond'
+      - '/systemd'
+      - '/restic'
+      - '/borgmatic'
+      - '/rsnapshot'
+      - '/logrotate'
+  condition: >
+    selection_lvm_snapshot or
+    (selection_btrfs_zfs and selection_btrfs_zfs_args) or
+    selection_snapshot_tools or
+    (selection_repo_destroy and selection_repo_destroy_force and not filter_main_scheduled_retention) or
+    (selection_backup_paths and selection_destroy_verb and not filter_main_scheduled_retention)
+falsepositives:
+  - >-
+    Scheduled retention pruning, which is the normal and necessary lifecycle of
+    any backup repository - restic forget --prune and borg prune run on a
+    schedule by design. The scheduled-parent filter is what makes this rule
+    viable; an interactive prune outside the schedule is the case worth
+    reviewing, and that is exactly what the filter leaves visible.
+  - >-
+    Snapshot cleanup during storage pressure, where an administrator removes
+    LVM or Btrfs snapshots to reclaim space. Legitimate and reasonably common
+    on hosts with thin provisioning; correlate with disk-space alerts on the
+    same host, which is a strong and cheap disambiguator.
+  - >-
+    Filesystem maintenance and rebuilds that legitimately run wipefs or mkfs on
+    a backup volume during decommissioning or re-provisioning. Verify against
+    the change record.
+  - >-
+    Package upgrades of backup tooling that prune old repository formats.
+    Correlate with package-manager activity.
+  - >-
+    Automated test environments that create and destroy snapshots continuously.
+    Scope those asset groups; they will otherwise dominate the queue.
+level: high
