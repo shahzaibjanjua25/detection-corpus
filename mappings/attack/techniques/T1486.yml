@@ -1,0 +1,18 @@
+technique_id: T1486
+technique_name: "Data Encrypted for Impact"
+tactic: impact
+platforms:
+  - linux
+rules:
+  - name: proc_creation_lnx_mass_file_encryption
+    id: 058d827b-2ac3-2194-eabf-4c1afc0ca138
+    status: experimental
+    coverage: partial
+    notes: >
+      Covers improvised and script-based encryption using standard utilities, plus
+            known family binary names and ransom-note filenames. Does not cover
+            compiled or renamed in-process ransomware, interpreter-internal
+            encryption, targeted small-scale encryption, network or object storage
+            encryption, or hypervisor-level encryption. A mass-file-modification
+            analytic is the required companion and the primary detection for this
+            technique; this rule alone must not be read as coverage of T1486.

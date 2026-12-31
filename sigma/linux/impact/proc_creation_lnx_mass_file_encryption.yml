@@ -1,0 +1,119 @@
+title: Linux Mass File Encryption Indicators
+id: 058d827b-2ac3-2194-eabf-4c1afc0ca138
+status: experimental
+description: |
+  Detects the command-line shapes of mass file encryption on Linux: openssl enc
+    and gpg invoked recursively over a data directory, find piped into an
+    encryption command, and known Linux ransomware families. It closes the series
+    on the impact tactic, and it is deliberately the rule with the frankest
+    limitations in the set - real ransomware encrypts in-process and issues no
+    per-file command, so command-line detection catches the improvised and
+    script-based cases while the file-behaviour analytic described in the
+    hypothesis is what catches the rest.
+references:
+  - https://attack.mitre.org/techniques/T1486/
+author: DetectionForge
+date: 2024-04-18
+tags:
+  - attack.impact
+  - attack.t1486
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_openssl_enc:
+    Image|endswith: '/openssl'
+    CommandLine|contains:
+      - 'enc -aes'
+      - 'enc -e'
+      - '-aes-256-cbc'
+      - '-aes-128-cbc'
+  selection_gpg_bulk:
+    Image|endswith:
+      - '/gpg'
+      - '/gpg2'
+    CommandLine|contains:
+      - '--encrypt'
+      - '--symmetric'
+      - '-c '
+      - '-e '
+  selection_recursive_target:
+    # A data directory as the target, not a single file.
+    CommandLine|contains:
+      - '/home'
+      - '/var/www'
+      - '/var/lib/mysql'
+      - '/var/lib/postgresql'
+      - '/srv'
+      - '/opt/app'
+      - '/mnt'
+      - '/data'
+      - '-exec '
+      - 'xargs'
+  selection_find_pipe_crypt:
+    CommandLine|contains:
+      - 'find '
+  selection_find_pipe_crypt_verb:
+    CommandLine|contains:
+      - 'openssl enc'
+      - 'gpg --symmetric'
+      - 'gpg -c'
+      - 'ccrypt'
+      - 'mcrypt'
+      - 'age -e'
+      - 'age --encrypt'
+  selection_known_families:
+    Image|endswith:
+      - '/darkside'
+      - '/blackmatter'
+      - '/revil'
+      - '/hive'
+      - '/blackcat'
+      - '/alphv'
+      - '/royal'
+      - '/akira'
+      - '/esxiargs'
+  selection_ransom_note:
+    CommandLine|contains:
+      - 'README_FOR_RESTORE'
+      - 'HOW_TO_DECRYPT'
+      - 'RECOVER_YOUR_FILES'
+      - 'DECRYPT_INSTRUCTION'
+      - '.encrypted'
+      - '.locked'
+      - '.crypted'
+  filter_main_backup:
+    ParentImage|endswith:
+      - '/duplicity'
+      - '/restic'
+      - '/borg'
+      - '/bacula-fd'
+      - '/rsnapshot'
+      - '/certbot'
+  condition: >
+    selection_known_families or
+    selection_ransom_note or
+    ((selection_openssl_enc or selection_gpg_bulk) and selection_recursive_target
+      and not filter_main_backup) or
+    (selection_find_pipe_crypt and selection_find_pipe_crypt_verb and not filter_main_backup)
+falsepositives:
+  - >-
+    Backup tooling that encrypts archives before storing them - duplicity, restic
+    and borg all do this by design. The parent filter covers the common agents;
+    a shell-script backup that calls openssl enc over a data directory is
+    functionally identical to the technique and must be excluded by its own
+    script path, with the script reviewed once to confirm what it does.
+  - >-
+    Legitimate bulk encryption for compliance or data transfer - encrypting an
+    export before sending it to a third party. Low volume; route to review.
+  - >-
+    Certificate and key management operations using openssl enc on key
+    material. Covered by the certbot parent filter in part; verify the fleet's
+    PKI tooling.
+  - >-
+    Database dump encryption as part of a scheduled export job. Identify the
+    job and exclude by its scheduling parent and path.
+  - >-
+    Development and test code that exercises encryption over sample data in a
+    data-shaped directory. Scope the engineering asset group.
+level: high
